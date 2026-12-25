@@ -29,6 +29,7 @@ add_library(vc_core STATIC
   src/dsp/fft.cpp
   src/dsp/pitch.cpp
   src/dsp/shifter.cpp
+  src/dsp/spectral.cpp
   src/dsp/voice.cpp
   src/engine/engine.cpp
   src/engine/player.cpp

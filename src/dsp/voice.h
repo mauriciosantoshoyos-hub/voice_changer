@@ -10,12 +10,11 @@ namespace vc {
 /// A value type. Every field has its unit in its name. See spec: Presets.
 struct VoiceSettings {
     float pitchHz = 120.f;     // Target Pitch: the usual speaking pitch of the voice to sound like
-    float formantScale = 1.f;  // Formant Scale: 1 is an average adult man, about 1.17 an average adult woman
+    float formantScale = 1.f;  // Formant Scale: 1 is an average adult man, about 1.14 an average adult woman
     float breath = 0.f;        // 0..1: breath noise along the voice
     float warmthDb = 0.f;      // shelf below 200 Hz: chest and body
     float presenceDb = 0.f;    // bell at 3 kHz: how forward and clear the voice is
-    float airDb = 0.f;         // shelf above 8 kHz: sparkle and sibilance
-    float gateDb = -60.f;      // Gate threshold: quieter input is turned down; -90 turns the Gate off
+    float airDb = 0.f;         // shelf above 6 kHz: sparkle and sibilance
     float outputDb = 0.f;      // level after everything else
 
     bool operator==(const VoiceSettings&) const = default;
@@ -29,7 +28,7 @@ inline constexpr Range kPitchRange{60.f, 400.f, 120.f};
 inline constexpr Range kFormantRange{0.75f, 1.4f, 1.f};
 inline constexpr Range kBreathRange{0.f, 1.f, 0.f};
 inline constexpr Range kToneRange{-12.f, 12.f, 0.f};
-inline constexpr Range kGateRange{-90.f, -20.f, -60.f};
+inline constexpr Range kGateRange{-90.f, -20.f, -65.f};  // the Gate's threshold, a microphone setting
 inline constexpr Range kOutputRange{-24.f, 12.f, 0.f};
 
 /// @brief Return `v` with every field inside its range. Not-a-number becomes the field's default.
@@ -46,7 +45,7 @@ struct OwnVoice {
 /// @brief The two kinds of speaker the app starts from before it has learned a voice.
 enum class VoiceType { Lower, Higher };
 
-/// @brief Return the typical OwnVoice of a VoiceType: 120 Hz and 1.0, or 210 Hz and 1.17.
+/// @brief Return the typical OwnVoice of a VoiceType: 120 Hz and 1.0, or 210 Hz and 1.14.
 OwnVoice typicalVoice(VoiceType type);
 
 /// @brief Return how far to shift pitch and Formants to turn `own` into `target`.
@@ -60,7 +59,7 @@ float softClip(float x);
 
 /// @brief Return how much the Gate lets through, as a factor, for an input whose level is `levelDb`.
 ///
-/// Below the threshold it turns the sound down by 3 dB for each dB under, so room noise fades
+/// Below the threshold it turns the sound down by 2 dB for each dB under (40 dB at most), so room noise fades
 /// instead of being switched off with a click.
 float gateGain(float levelDb, float thresholdDb);
 

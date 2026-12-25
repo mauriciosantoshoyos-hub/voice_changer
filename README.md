@@ -22,7 +22,7 @@ cmake --build build -j
 ./build/voice-changer
 ```
 
-Use headphones, then turn on *Listen*. The *Guide* on the right explains the rest, and *Recordings* plays back what you recorded.
+Use headphones, then turn on *Listen*. If *Clip* lights up under *Microphone*, turn the microphone down in your system's sound settings. The *Guide* on the right explains the rest, and *Recordings* plays back what you recorded.
 
 ## Test
 
@@ -36,6 +36,12 @@ Add `-DVC_SANITIZE=address,undefined` or `-DVC_SANITIZE=thread` to the first CMa
 
 ```
 ./build/voice-changer-render --in me.wav --out narrator.wav --preset Narrator
+```
+
+That is also the way to try the presets on a recording of your own voice: the raw file the app saves works as `--in`.
+
+```
+for p in "Big Guy" "Everyday Woman"; do ./build/voice-changer-render --in raw.wav --out "$p.wav" --preset "$p"; done
 ```
 
 ## License

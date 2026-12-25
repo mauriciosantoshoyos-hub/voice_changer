@@ -6,6 +6,7 @@
 #include "dsp/fft.h"
 #include "dsp/pitch.h"
 #include "dsp/shifter.h"
+#include "dsp/spectral.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,17 +100,31 @@ inline float rms(std::span<const float> s) {
 }
 
 /// Run `in` through a Shifter in blocks of 256, and drop its latency so the output lines up.
-inline std::vector<float> shifted(std::span<const float> in, float rate, const ShiftControl& c) {
-    ShifterState s = makeShifter(rate);
-    const std::size_t latency = static_cast<std::size_t>(shifterLatency(s));
+/// `State`, `make`, `latencyOf` and `run` pick the engine.
+template <typename State>
+std::vector<float> runEngine(std::span<const float> in, float rate, const ShiftControl& c, State (*make)(float),
+                             int (*latencyOf)(const State&),
+                             void (*run)(State&, const ShiftControl&, std::span<const float>, std::span<float>)) {
+    State s = make(rate);
+    const std::size_t latency = static_cast<std::size_t>(latencyOf(s));
     std::vector<float> padded(in.begin(), in.end());
     padded.resize(in.size() + latency, 0.f);
     std::vector<float> out(padded.size());
     for (std::size_t at = 0; at < padded.size(); at += 256) {
         const std::size_t len = std::min<std::size_t>(256, padded.size() - at);
-        runShifter(s, c, std::span<const float>(padded.data() + at, len), std::span<float>(out.data() + at, len));
+        run(s, c, std::span<const float>(padded.data() + at, len), std::span<float>(out.data() + at, len));
     }
     return {out.begin() + static_cast<long>(latency), out.end()};
+}
+
+/// The Grains engine: the Shifter.
+inline std::vector<float> shifted(std::span<const float> in, float rate, const ShiftControl& c) {
+    return runEngine<ShifterState>(in, rate, c, makeShifter, shifterLatency, runShifter);
+}
+
+/// The Spectral engine.
+inline std::vector<float> spectralShifted(std::span<const float> in, float rate, const ShiftControl& c) {
+    return runEngine<SpectralState>(in, rate, c, makeSpectral, spectralLatency, runSpectral);
 }
 
 }  // namespace vc::test

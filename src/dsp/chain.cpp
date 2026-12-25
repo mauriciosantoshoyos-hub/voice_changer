@@ -9,10 +9,11 @@
 namespace vc {
 namespace {
 
-/// Seconds of speech after which the Own Pitch has moved most of the way to a new speaker.
-constexpr float kLearnSeconds = 4.f;
+/// Speech quieter than this, after Mic Gain, is taken for silence: Auto Level leaves its setting alone.
+constexpr float kSpeechFloorDb = -55.f;
 
 float follow(float from, float to, float k) { return from + (to - from) * k; }
+float coefficient(float seconds, float rate) { return 1.f - std::exp(-1.f / (seconds * rate)); }
 
 /// Move the shift settings towards `target` a little each block, so changing Presets glides.
 ShiftControl glide(const ShiftControl& from, const ShiftControl& target, float k) {
@@ -23,45 +24,107 @@ ShiftControl glide(const ShiftControl& from, const ShiftControl& target, float k
     return c;
 }
 
-/// Feed one input sample to the pitch detector; detect every few milliseconds.
-void listen(ChainState& s, float x) {
-    const auto f1 = biquadStep(s.antiAlias, s.antiAlias1, x);
-    const auto f2 = biquadStep(s.antiAlias, s.antiAlias2, f1.y);
-    s.antiAlias1 = f1.next;
-    s.antiAlias2 = f2.next;
-    if (++s.decimationPhase < s.decimation) return;
-    s.decimationPhase = 0;
-    const std::size_t size = s.pitchRing.size();
-    s.pitchRing[s.pitchAt] = f2.y;
-    s.pitchAt = (s.pitchAt + 1) % size;
-    s.pitchFill = std::min(s.pitchFill + 1, static_cast<int>(size));
-    const float slowRate = s.rate / static_cast<float>(s.decimation);
-    const int every = static_cast<int>(slowRate / 200.f);  // 200 times a second
-    if (s.pitchFill < static_cast<int>(size) || ++s.sinceDetect < every) return;
-    s.sinceDetect = 0;
-    // Oldest sample first.
-    std::copy(s.pitchRing.begin() + static_cast<long>(s.pitchAt), s.pitchRing.end(), s.pitchWindow.begin());
-    std::copy(s.pitchRing.begin(), s.pitchRing.begin() + static_cast<long>(s.pitchAt),
-              s.pitchWindow.begin() + static_cast<long>(size - s.pitchAt));
-    const auto heard = detectPitch(s.pitchWindow, slowRate, s.pitchScratch);
-    s.heardPitch = heard ? heard->hz : 0.f;
-    if (heard && s.learnedValid) s.learnedPitch = followOwnPitch(s.learnedPitch, heard->hz, 1.f / 200.f, kLearnSeconds);
+/// Move the tone settings and level a little towards `target`.
+VoiceSettings glideTone(const VoiceSettings& from, const VoiceSettings& target, float k) {
+    VoiceSettings v = target;
+    v.warmthDb = follow(from.warmthDb, target.warmthDb, k);
+    v.presenceDb = follow(from.presenceDb, target.presenceDb, k);
+    v.airDb = follow(from.airDb, target.airDb, k);
+    v.outputDb = follow(from.outputDb, target.outputDb, k);
+    return v;
+}
+
+/// Work the tone filters' coefficients out again, but only for the settings that moved since last time.
+void refreshCoefficients(ChainState& s) {
+    constexpr float kStepDb = 0.01f;  // finer than anyone hears
+    if (std::fabs(s.tone.warmthDb - s.coeffsWarmth) > kStepDb) {
+        s.warmthCoeffs = lowShelf(200.f, s.tone.warmthDb, s.rate);
+        s.coeffsWarmth = s.tone.warmthDb;
+    }
+    if (std::fabs(s.tone.presenceDb - s.coeffsPresence) > kStepDb) {
+        s.presenceCoeffs = peak(3000.f, s.tone.presenceDb, 0.9f, s.rate);
+        s.coeffsPresence = s.tone.presenceDb;
+    }
+    if (std::fabs(s.tone.airDb - s.coeffsAir) > kStepDb) {
+        s.airCoeffs = highShelf(6000.f, s.tone.airDb, s.rate);
+        s.coeffsAir = s.tone.airDb;
+    }
+}
+
+/// Learn the Own Pitch from what the Shifter hears. Fast at first, so the shift is right within a second
+/// of speech, then slow, so a single question or shout doesn't move it.
+void learn(ChainState& s, float heardHz, float seconds) {
+    if (heardHz <= 0.f) return;
+    s.voicedSeconds += seconds;
+    const float settle = std::clamp(0.3f + 0.5f * s.voicedSeconds, 0.3f, 4.f);
+    s.learnedPitch = followOwnPitch(s.learnedPitch, heardHz, seconds, settle);
+}
+
+/// Mic Gain, Auto Level, Limiter and Gate on one block, in place. Fills the microphone part of `report`.
+void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, ChainReport& report) {
+    const float rate = s.rate;
+    const float speechK = coefficient(0.3f, rate), limiterRelease = coefficient(0.1f, rate);
+    const float gateAttack = coefficient(0.002f, rate), gateRelease = coefficient(0.15f, rate);
+    const float gateHoldSamples = 0.1f * rate;
+    const float manual = dbToGain(mic.gainDb);
+    const float gainGlide = coefficient(0.01f, rate);
+    float limiting = 1.f;
+    for (float& x : block) {
+        const auto r = biquadStep(s.rumble, s.rumbleState, x);
+        s.rumbleState = r.next;
+        s.micGain = follow(s.micGain, manual, gainGlide);
+        const float y = r.y * s.micGain;
+        s.speechLevel = follow(s.speechLevel, y * y, speechK);
+        float z = y * dbToGain(s.autoGainDb);
+        // Limiter: instant attack, so nothing passes the ceiling; a slow release, so it doesn't pump.
+        const float a = std::fabs(z);
+        s.limiterPeak = a > s.limiterPeak ? a : follow(s.limiterPeak, a, limiterRelease);
+        const float lim = s.limiterPeak > kLimiterCeiling ? kLimiterCeiling / s.limiterPeak : 1.f;
+        limiting = std::min(limiting, lim);
+        z *= lim;
+        report.micPeak = std::max(report.micPeak, std::fabs(z));
+        // Gate: open at once, stay open 100 ms after the level falls, then close gently.
+        const float level = std::fabs(z);
+        s.gateLevel = follow(s.gateLevel, level, level > s.gateLevel ? gateAttack : gateRelease);
+        const float target = gateGain(gainToDb(s.gateLevel), mic.gateDb);
+        s.gateHold = target >= 1.f ? gateHoldSamples : std::max(0.f, s.gateHold - 1.f);
+        const float wanted = s.gateHold > 0.f ? 1.f : target;
+        s.gateSmooth = follow(s.gateSmooth, wanted, wanted > s.gateSmooth ? gateAttack * 4.f : gateRelease);
+        x = z * s.gateSmooth;
+    }
+    const float seconds = static_cast<float>(block.size()) / rate;
+    s.autoGainDb = mic.autoLevel ? autoLevelStep(s.autoGainDb, 10.f * std::log10(s.speechLevel + 1e-12f), seconds) : 0.f;
+    report.autoGainDb = s.autoGainDb;
+    report.limitingDb = -gainToDb(limiting);
+    report.gateGain = s.gateSmooth;
 }
 
 }  // namespace
+
+MicSettings clampMic(MicSettings m) {
+    m.gainDb = std::isfinite(m.gainDb) ? std::clamp(m.gainDb, kMicGainRange.min, kMicGainRange.max) : 0.f;
+    m.gateDb = std::isfinite(m.gateDb) ? std::clamp(m.gateDb, kGateRange.min, kGateRange.max) : kGateRange.fallback;
+    return m;
+}
+
+float autoLevelStep(float currentDb, float levelDb, float seconds) {
+    if (levelDb < kSpeechFloorDb) return currentDb;  // silence: keep the setting for the next words
+    const float wanted = std::clamp(kAutoLevelTargetDb - levelDb, kAutoLevelMinDb, kAutoLevelMaxDb);
+    // 3 dB a second up, 12 dB a second down.
+    const float step = wanted > currentDb ? std::min(wanted - currentDb, 3.f * seconds) : std::max(wanted - currentDb, -12.f * seconds);
+    return std::clamp(currentDb + step, kAutoLevelMinDb, kAutoLevelMaxDb);
+}
 
 ChainState makeChain(float rate) {
     ChainState s;
     s.rate = rate;
     s.rumble = highPass(70.f, 0.707f, rate);
     s.shifter = makeShifter(rate);
-    s.decimation = std::max(1, static_cast<int>(std::lround(rate / 12000.f)));
-    const float slowRate = rate / static_cast<float>(s.decimation);
-    s.antiAlias = lowPass(0.4f * slowRate, 0.707f, rate);
-    s.pitchWindow.assign(static_cast<std::size_t>(pitchWindow(slowRate)), 0.f);
-    s.pitchRing = s.pitchWindow;
-    s.pitchScratch.assign(static_cast<std::size_t>(slowRate / kMinPitchHz) + 4, 0.f);
+    s.spectral = makeSpectral(rate);
+    s.delay.assign(static_cast<std::size_t>(std::max(1, shifterLatency(s.shifter) - spectralLatency(s.spectral))), 0.f);
+    s.spectralOut.assign(kMaxBlock, 0.f);
     s.block.assign(kMaxBlock, 0.f);
+    s.shifted.assign(kMaxBlock, 0.f);
     return s;
 }
 
@@ -74,50 +137,56 @@ ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const
         s.learnedPitch = std::clamp(control.own.pitchHz, kMinPitchHz, kMaxPitchHz);
         s.learnReset = control.learnReset;
         s.learnedValid = true;
+        s.voicedSeconds = control.learn ? 0.f : s.voicedSeconds;
     }
-    const VoiceSettings voice = clampVoice(control.voice);
-    const float attack = 1.f - std::exp(-1.f / (0.002f * s.rate)), release = 1.f - std::exp(-1.f / (0.08f * s.rate));
-    float* block = s.block.data();
     for (std::size_t i = 0; i < n; ++i) {
-        const float x = in[i];
-        report.inputPeak = std::max(report.inputPeak, std::fabs(x));
-        const auto r = biquadStep(s.rumble, s.rumbleState, x);
-        s.rumbleState = r.next;
-        const float level = std::fabs(r.y);
-        s.gateLevel = follow(s.gateLevel, level, level > s.gateLevel ? attack : release);
-        const float target = gateGain(gainToDb(s.gateLevel), voice.gateDb);
-        s.gateSmooth = follow(s.gateSmooth, target, target > s.gateSmooth ? attack * 4.f : release);
-        block[i] = r.y * s.gateSmooth;
-        listen(s, block[i]);
+        report.inputPeak = std::max(report.inputPeak, std::fabs(in[i]));
+        s.block[i] = in[i];
     }
-    report.gateGain = s.gateSmooth;
-    report.heardPitchHz = s.heardPitch;
-    report.ownPitchHz = s.learnedPitch;
+    report.clipped = report.inputPeak >= kClipLevel;
+    const std::span<float> block(s.block.data(), n);
+    treatMic(s, clampMic(control.mic), block, report);
 
-    if (control.bypass) {
-        std::copy_n(in.begin(), n, out.begin());
-        report.outputPeak = report.inputPeak;
-        return report;
-    }
+    const VoiceSettings voice = clampVoice(control.voice);
     const OwnVoice own{s.learnedPitch, control.own.formantScale};
     const ShiftControl target = controlFor(voice, own);
     const float blockSeconds = static_cast<float>(n) / s.rate;
     s.smoothed = s.smoothedValid ? glide(s.smoothed, target, 1.f - std::exp(-blockSeconds / 0.08f)) : target;
     s.smoothedValid = true;
-    runShifter(s.shifter, s.smoothed, std::span<const float>(block, n), std::span<float>(block, n));
+    // The Shifter runs even while Compare is on, so pitch is still heard and learned.
+    const std::span<float> shifted(s.shifted.data(), n);
+    runShifter(s.shifter, s.smoothed, block, shifted);
+    if (control.engine == VoiceEngine::Spectral) {
+        const std::span<float> spectral(s.spectralOut.data(), n);
+        runSpectral(s.spectral, s.smoothed, block, spectral);
+        for (std::size_t i = 0; i < n; ++i) {
+            shifted[i] = s.delay[s.delayAt];
+            s.delay[s.delayAt] = spectral[i];
+            s.delayAt = (s.delayAt + 1) % s.delay.size();
+        }
+    }
+    report.heardPitchHz = s.shifter.period > 0.f ? s.rate / s.shifter.period : 0.f;
+    if (control.learn) learn(s, report.heardPitchHz, blockSeconds);
+    report.ownPitchHz = s.learnedPitch;
 
-    const BiquadCoeffs warmth = lowShelf(200.f, voice.warmthDb, s.rate);
-    const BiquadCoeffs presence = peak(3000.f, voice.presenceDb, 0.9f, s.rate);
-    const BiquadCoeffs air = highShelf(8000.f, voice.airDb, s.rate);
-    const float gain = dbToGain(voice.outputDb);
+    const float fromGain = dbToGain(s.toneValid ? s.tone.outputDb : voice.outputDb);
+    s.tone = glideTone(s.toneValid ? s.tone : voice, voice, 1.f - std::exp(-blockSeconds / 0.03f));
+    s.toneValid = true;
+    refreshCoefficients(s);
+    const float toGain = dbToGain(s.tone.outputDb);
+    const float fade = coefficient(0.01f, s.rate), bypassTarget = control.bypass ? 1.f : 0.f;
     for (std::size_t i = 0; i < n; ++i) {
-        const auto a = biquadStep(warmth, s.warmth, block[i]);
-        const auto b = biquadStep(presence, s.presence, a.y);
-        const auto c = biquadStep(air, s.air, b.y);
+        const auto a = biquadStep(s.warmthCoeffs, s.warmth, shifted[i]);
+        const auto b = biquadStep(s.presenceCoeffs, s.presence, a.y);
+        const auto c = biquadStep(s.airCoeffs, s.air, b.y);
         s.warmth = a.next;
         s.presence = b.next;
         s.air = c.next;
-        out[i] = softClip(c.y * gain);
+        const float gain = fromGain + (toGain - fromGain) * static_cast<float>(i + 1) / static_cast<float>(n);
+        const float changed = softClip(c.y * gain);
+        // Compare crossfades instead of switching, so it doesn't click.
+        s.bypassMix = follow(s.bypassMix, bypassTarget, fade);
+        out[i] = changed + (block[i] - changed) * s.bypassMix;
         report.outputPeak = std::max(report.outputPeak, std::fabs(out[i]));
     }
     return report;

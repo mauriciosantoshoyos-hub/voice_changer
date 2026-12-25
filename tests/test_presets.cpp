@@ -27,7 +27,7 @@ TEST_CASE("presets: the Factory Presets are 20 male and 20 female, all valid") {
             CHECK(p.voice.formantScale <= 1.08f);
         } else {
             CHECK(p.voice.pitchHz >= 160.f);
-            CHECK(p.voice.formantScale >= 1.08f);
+            CHECK(p.voice.formantScale >= 1.05f);
         }
     }
 }

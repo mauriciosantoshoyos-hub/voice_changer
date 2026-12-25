@@ -16,9 +16,13 @@ namespace vc {
 /// @brief What the panel shows about the running sound. Read from atomics, so it is never torn by much.
 struct EngineMeters {
     float inputPeak = 0.f, outputPeak = 0.f;
+    float micPeak = 0.f;       // after Mic Gain, Auto Level and the Limiter
+    int clips = 0;             // how many blocks the microphone itself clipped in, so far
+    float autoGainDb = 0.f, limitingDb = 0.f;
     float heardPitchHz = 0.f, ownPitchHz = 0.f;
     float gateGain = 1.f;
-    int dropouts = 0;   // how often the microphone was late
+    int dropouts = 0;   // how often the microphone was late: the output got silence (an underrun)
+    int overruns = 0;   // how often microphone sound was thrown away because the output wasn't taking it
     float latencyMs = 0.f;
 };
 
@@ -74,8 +78,16 @@ private:
 
     std::atomic<bool> monitor_{false};
     std::atomic<float> monitorGain_{1.f};
-    std::atomic<float> inputPeak_{0.f}, outputPeak_{0.f}, heard_{0.f}, own_{0.f}, gate_{1.f};
-    std::atomic<int> dropouts_{0};
+    std::atomic<float> inputPeak_{0.f}, outputPeak_{0.f}, micPeak_{0.f}, heard_{0.f}, own_{0.f}, gate_{1.f};
+    std::atomic<float> autoGain_{0.f}, limiting_{0.f};
+    std::atomic<int> clips_{0};
+    std::atomic<int> dropouts_{0}, overruns_{0};
+    float heardGain_ = 0.f;  // audio thread: the listening level the last block ended with
+
+    // The audio thread may only use atomics that never take a lock.
+    static_assert(std::atomic<float>::is_always_lock_free);
+    static_assert(std::atomic<int>::is_always_lock_free);
+    static_assert(std::atomic<bool>::is_always_lock_free);
 };
 
 }  // namespace vc

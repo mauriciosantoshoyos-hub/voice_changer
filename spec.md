@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.3
+# Voice Changer: Spec v0.4
 
 ## 1. Goal
 
@@ -22,7 +22,7 @@ One program, `voice-changer`, plus a command-line tool, `voice-changer-render`, 
 
 | Part | Files | What it does |
 |---|---|---|
-| DSP core (pure, or state changed in place on the audio thread) | `src/dsp/` | FFT, biquads, pitch detection, the Shifter, the Voice Chain |
+| DSP core (pure, or state changed in place on the audio thread) | `src/dsp/` | biquads, pitch detection, the Grains engine (`shifter.*`), the Spectral engine (`spectral.*`, `fft.*`), the Voice Chain with the Microphone stage |
 | Presets | `src/presets/preset.*` | Preset type, reading and writing Preset files, the two folders |
 | Settings | `src/core/prefs.*`, `src/core/files.*` | ui.json, folders, timestamps, safe file names |
 | Engine | `src/engine/engine.*` | links the microphone, the Voice Chain, the output and the Recorder |
@@ -44,39 +44,57 @@ One program, `voice-changer`, plus a command-line tool, `voice-changer-render`, 
 Every block of microphone sound goes through these steps, in this order:
 
 1. **Rumble filter:** a 70 Hz high-pass.
-2. **Gate:** turns quiet sound down by 3 dB for each dB under the threshold, so a fan or the room isn't turned into noise. `gate_db` of -90 turns it off.
-3. **Pitch detection:** YIN on a copy at about 12 kHz, 200 times a second. Feeds Learn My Pitch and the panel's readout.
-4. **Shifter:** see 5.2.
-5. **Tone:** warmth (low shelf at 200 Hz), presence (bell at 3 kHz), air (high shelf at 8 kHz).
-6. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
+2. **Microphone stage** (5.2): Mic Gain, Auto Level, the Limiter and the Gate.
+3. **Shifter** (5.3), which also detects the pitch: YIN on a copy at about 12 kHz, 200 times a second. That feeds Learn My Pitch and the panel's readout.
+4. **Tone:** warmth (low shelf at 200 Hz), presence (bell at 3 kHz), air (high shelf at 6 kHz, so it also works on headsets that stop at 7 kHz).
+5. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
 
-Changing Preset glides the shift over about 80 ms, so there is no jump.
+Changing Preset glides the shift over about 80 ms; tone and level glide over about 30 ms (see 5.13, Real-time audio).
 
-**Compare** passes the microphone through unchanged, for listening to the difference. Recordings still get both files.
+**Compare** passes the microphone after the Microphone stage through unchanged and without delay, for listening to the difference. It crossfades over 10 ms. Recordings still get both files.
 
-### 5.2 Shifter
+### 5.2 Microphone
 
-A peak-locked phase vocoder (Laroche and Dolson, 1999) with a 2048-sample FFT and a 512-sample hop at 44.1 or 48 kHz.
+A clean microphone signal matters more than anything after it. The *Microphone* box sits at the top of the controls.
 
-- Each spectral peak moves with the bins around it and keeps their phase relation. This keeps a voice clear instead of phasey.
-- The Spectral Envelope is measured each frame with the true-envelope method (cepstral smoothing, raised onto the peaks three times). Its smoothing follows the Own Pitch: quefrencies up to half the speaker's period are kept.
-- After the pitch moves, each bin is corrected so the envelope ends up where the Formant Ratio says. Pitch and Formants move independently.
-- Corrections are capped at +20 dB, so quiet valleys don't become hiss.
-- Breath adds noise shaped by the moved envelope, fading in from 700 Hz to 2 kHz.
-- **Latency:** 1536 samples (32 ms at 48 kHz) plus the two device buffers. The panel shows the total.
+- **Level meter:** the microphone after Mic Gain, Auto Level and the Limiter: what the voice changer hears.
+- **Clip light:** lights for two seconds whenever the microphone itself reaches full scale (0.99), before any of the app's processing. No setting in the app can repair that, so the light's tooltip and a red line under the box say to turn the microphone's own level down in the system's sound settings (for example pavucontrol).
+- **Mic Gain** (`mic_gain_db`, -12 to +30 dB, default 0): added first. Changes glide over 10 ms.
+- **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -20 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +24 dB. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds.
+- **Limiter:** after both, an instant-attack, 100 ms-release peak limiter with a ceiling of -1 dBFS, so raising the gain can't make the voice distort. "limiting N dB" shows while it works.
+- **Gate** (`gate_db`, -90 to -20, default -65; -90 is off): 2 dB down for each dB under the threshold, at most 40 dB down, with a 100 ms hold and a 150 ms release, so quiet word endings survive. It is a microphone setting, not part of a Preset, because it depends on the room. "gate closed" shows while it holds sound back.
+- The Raw Recording is the microphone before all of this, so it can be changed again later.
+
+### 5.3 Shifter
+
+Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Formants independently, and both delay the sound by the same 45 ms (the Spectral engine is padded), so switching never changes the timing of Recordings.
+
+**Grains** (the default): pitch-synchronous overlap-add (TD-PSOLA).
+
+- The voice is cut into grains, Hann-windowed, two periods long, centred one pitch period apart. Each new mark is aligned to the last by cross-correlation over a period, so grains sit on the same point of every cycle.
+- Grains are laid down again one *new* period apart. Each grain keeps the shape of the throat and mouth, so the voice keeps its Formants without any spectral processing.
+- For a Formant Ratio, each grain is squeezed or stretched in time by that ratio (read with interpolation), which moves its Formants.
+- Grains are made longer (up to 1.5 periods each side) when needed so that neighbours always overlap; each grain is scaled by spacing ÷ half-length, so the overlapping windows add up to the original level.
+- Where there is no pitch (breath, consonants, silence), grains are 5 ms apart and keep their own pace; only the Formant Ratio applies.
+- Pitch readings outside 1/2.5 to 2.5 times the Own Pitch are taken for errors; a jump of more than half an octave counts only when the next reading agrees; a voice counts as stopped after two readings (10 ms) without pitch.
+- Breath is band-limited noise (1.5 to 6.5 kHz) that follows the voice's level.
+
+**Spectral:** a peak-locked phase vocoder (Laroche and Dolson, 1999), 2048-sample FFT, 512-sample hop, with true-envelope Formant correction capped at +20 dB, as in the first version. Smoother on breathy and noisy sound, but more synthetic on clear speech.
+
+- **Latency:** 45 ms (2160 samples at 48 kHz) plus the two device buffers. The panel shows the total.
 - **Limits:** Pitch Ratio 0.5 to 2, Formant Ratio 0.6 to 1.6.
 
-### 5.3 Own Voice and Learn My Pitch
+### 5.4 Own Voice and Learn My Pitch
 
 The shift is worked out from who is speaking, so one Preset sounds right for anyone.
 
-- **Voice Type:** *Lower* (a typical man: 120 Hz, Formant Scale 1.00) or *Higher* (a typical woman: 210 Hz, Formant Scale 1.17). It sets the Own Formant Scale and the starting Own Pitch.
-- **Learn My Pitch** (on by default): each pitch heard moves the Own Pitch a little, in octaves, so most of the way to a new speaker takes about 4 seconds of speech. One wild reading moves it by half a semitone at most. The learned value is saved and used at the next start.
+- **Voice Type:** *Lower* (a typical man: 120 Hz, Formant Scale 1.00) or *Higher* (a typical woman: 210 Hz, Formant Scale 1.14). It sets the Own Formant Scale and the starting Own Pitch.
+- **Learn My Pitch** (on by default): each pitch heard moves the Own Pitch, in octaves. It is quick at first (settling in 0.3 seconds of speech plus half the speech heard so far) and slow later (at most 4 seconds), so the shift is right within about a second of talking, and a single question or shout doesn't move it. One wild reading moves it by half a semitone at most. The learned value is saved and used at the next start.
 - **Start over** goes back to the Voice Type's pitch. Choosing the other Voice Type does too.
 - With learning off, the user sets the Own Pitch with a slider.
 - **Pitch Ratio** = Target Pitch ÷ Own Pitch. **Formant Ratio** = Formant Scale ÷ Own Formant Scale. Using ratios keeps the speaker's own rise and fall, which is much of what makes speech sound human.
 
-### 5.4 Presets
+### 5.5 Presets
 
 A Preset is a name, a group, a description and these Voice Settings:
 
@@ -87,20 +105,20 @@ A Preset is a name, a group, a description and these Voice Settings:
 | `breath` | 0 to 1 | 0 | breath noise |
 | `warmth_db` | -12 to 12 | 0 | low shelf at 200 Hz |
 | `presence_db` | -12 to 12 | 0 | bell at 3 kHz |
-| `air_db` | -12 to 12 | 0 | high shelf at 8 kHz |
-| `gate_db` | -90 to -20 | -60 | Gate threshold; -90 is off |
+| `air_db` | -12 to 12 | 0 | high shelf at 6 kHz |
 | `output_db` | -24 to 12 | 0 | level |
 
-- **Factory Presets:** 20 male (82 to 165 Hz, Formant Scale 0.88 to 1.07) and 20 female (165 to 245 Hz, 1.10 to 1.24). They are read-only.
+- **Factory Presets:** 20 male (82 to 165 Hz, Formant Scale 0.90 to 1.07) and 20 female (165 to 245 Hz, 1.07 to 1.20). They are read-only. Female Formant Scales sit a little under the textbook average (1.14 for an average woman here), because a voice moved from a man's sounds more real with a slightly smaller Formant shift; the biggest male voices stop at 0.90, below which they turn boomy.
+- Targets above an octave from the speaker are held at the octave: from a 108 Hz voice, Soprano (245 Hz) comes out at about 216 Hz.
 - **User Presets:** saved in the user's folder. A User Preset with the same name as a Factory Preset hides it; deleting the User Preset brings the Factory one back.
 - **Choosing** a Preset puts its Voice Settings in use. Turning a knob makes it *edited*; the title says so.
 - **Save** writes into a User Preset. On a Factory Preset it opens *Save as*, so built-in Presets never change.
 - **Save as** asks for a name, a description and a list (male, female, other). A name that is taken by a User Preset replaces it, and the dialog says so.
 - **Revert** goes back to the Preset as saved. **Delete** (User Presets only) asks first.
-- **Bad files:** a file that isn't valid JSON or has no name is skipped, and the panel says how many couldn't be read (the tooltip lists them). Values out of range are clamped; missing ones get the default.
+- **Bad files:** a file that isn't valid JSON or has no name is skipped, and the panel says how many couldn't be read (the tooltip lists them). Values out of range are clamped; missing ones get the default. A `gate_db` in older Preset files is ignored: the Gate is a microphone setting now.
 - **No presets found** (the folder is missing): the panel says so, and the app still runs with the Voice Settings in use.
 
-### 5.5 Recording
+### 5.6 Recording
 
 - **Record** (or Ctrl R) starts two WAV files at once in the Recording Folder:
   - `YYYY-MM-DDTHHMMSS-raw.wav`: the microphone as it was, before any filter.
@@ -114,7 +132,7 @@ A Preset is a name, a group, a description and these Voice Settings:
 - **Stop** finishes the files a moment later; the panel says "Saved …" with both names.
 - **Open folder** opens the Recording Folder (made if needed) in the file manager.
 
-### 5.6 Playback
+### 5.7 Playback
 
 The *Recordings* box, under *Listen and record*, plays back what the app recorded.
 
@@ -130,47 +148,62 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 - **No output device:** Play is greyed out and says why.
 - Changing the sound devices stops playback.
 
-### 5.7 Listening
+### 5.8 Listening
 
 - **Listen** (off at first) plays the Changed Voice on the output, with its own level (-40 to +6 dB) that doesn't change the Recording.
 - Until the user has turned Listen on once, the panel shows "Put on headphones before you turn on Listen."
-- **Meters** show the microphone and the Changed Voice, -60 to 0 dB. "gate closed" shows while the Gate holds sound back.
+- **Voice meter** shows the Changed Voice, -60 to 0 dB. The microphone's meter is in the Microphone box (5.2).
+- **Listening fades** in and out over one buffer when Listen or its level changes, so it never clicks.
+- When a dropout happens (5.9), a red line says so for five seconds and suggests a bigger buffer. The first three seconds after start are left out, because sound cards often stumble once while they start.
 
-### 5.8 Sound devices
+### 5.9 Sound devices
 
-- **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz) and the buffer (128 to 1024).
+- **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz), the buffer (128 to 1024, which sets the delay and the safety margin), and the Voice Engine. It shows the delay from mouth to ear and how many dropouts happened.
 - A chosen device that isn't there falls back to the default. A device that is unplugged makes the app open again what is there; one that appears is used when nothing was open.
 - **No microphone:** Record is disabled and says why; the status line names the problem.
 - **No output:** listening is impossible, recording still works.
-- **Dropouts:** when the microphone is late, the output is silent for that block. When it runs ahead (two cards never run at exactly the same speed), what piles up beyond two buffers is dropped, so the delay stays short.
+- **Dropouts:** when the microphone is late, the output is silent for that block and an underrun is counted. When it runs ahead (two cards never run at exactly the same speed), what piles up beyond two buffers is dropped, so the delay stays short. If the output side stops taking sound altogether, the microphone's blocks are thrown away and counted as overruns; the microphone thread never waits.
 
-### 5.9 Panel
+### 5.10 Panel
 
 - Left: the Preset list, grouped *Male voices*, *Female voices*, *Other voices*, with a search field. User Presets carry a dot.
-- Middle, top to bottom: *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
-- Right: the Guide (5.10). A status line at the bottom.
+- Middle, top to bottom: *Microphone*, *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
+- Right: the Guide (5.11). A status line at the bottom.
 - Knobs work as in Synthia: drag, Shift for fine steps, double-click for the default, right-click to type a value. Every knob explains itself in its tooltip.
 - **Text size:** A− and A+ change it a point at a time (8 to 32), the number goes back to 16. Ctrl −, Ctrl + and Ctrl 0 do the same.
 - **Light and Dark** themes, chosen explicitly. Both, and the text size, are remembered.
 - **DPI:** the window and the text follow the desktop's Xft.dpi, or `VC_SCALE`.
 - **First launch:** Everyday Man is chosen with its own Voice Settings, Listen is off, the Guide is shown, the window has the same apparent size on any display.
 
-### 5.10 Guide
+### 5.11 Guide
 
 A beginner's tour of the app, because the panel is small and its words are short.
 
 - **Where:** a column on the right, beside the controls. When the window is too narrow for both (under 52 ems after the Preset list), the open Guide takes the controls' place until it is folded.
 - **Folding:** the » button at the top right of the Guide, or *Guide* in the top bar, folds it to a thin strip that reads "Guide" downwards. The « button on the strip, or *Guide* again, opens it. It is open on first launch, and whether it is open is remembered (`show_guide`).
-- **Sections,** each opening and closing with a click on its heading: Start here (open at first: five steps from headphones to the first Recording), Your voice, Choosing a voice, The knobs (every knob), Making it believable, Saving your own presets, Recording (raw and changed files, lined up), Playing back recordings, Listening and feedback, Hear only the changed voice, Settings and sound devices, When something is wrong.
+- **Sections,** each opening and closing with a click on its heading: Start here (open at first: six steps from headphones and a good microphone level to the first Recording), Microphone, Your voice, Choosing a voice, The knobs (every knob), Making it believable, Saving your own presets, Recording (raw and changed files, lined up), Playing back recordings, Listening and feedback, Hear only the changed voice, Settings and sound devices, When something is wrong.
 - **Hear only the changed voice:** Listen plays only the Changed Voice, never the microphone (Compare is the one exception). The section says to pick the headset as both devices in Settings, keep Compare off, turn off the headset's sidetone, and that some of one's real voice always reaches the ears through the head.
 - It uses the panel's text size and theme like everything else.
 - The text lives in `src/gui/guide.cpp` as plain data, so a test can check that every control is covered.
 
-### 5.11 voice-changer-render
+### 5.12 voice-changer-render
 
-`voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32]`
+`voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32] [--mic-gain-db DB] [--no-auto-level] [--gate-db DB]`
 
 Runs a WAV file (any channels, mixed to mono) through the Voice Chain and writes a mono file of the same length, lined up. Exit code 1 for a missing file, an unknown Preset or an existing output; 2 for a wrong command line.
+
+### 5.13 Real-time audio
+
+The rules the audio path follows, so the sound never stutters, clicks or drifts:
+
+- **Nothing on the audio threads waits.** The capture and playback callbacks never allocate memory, take a lock, log, or touch a file. Every buffer the Voice Chain, the Shifters and the Player use is made before the sound starts (`makeChain`, `makeShifter`, `makeSpectral`).
+- **Lock-free queues between threads:** microphone samples from the capture thread to the playback thread; settings from the panel to the audio thread; the two Recording streams from the audio thread to the Recorder, which writes to disk on its own thread with ten seconds of room; finished clips from the panel to the Player by publishing a pointer, freed by the main thread only after the audio thread has finished two more blocks. Every atomic used there is checked at compile time to be lock-free.
+- **Buffering:** the buffer size in Settings sets the delay and the margin. The microphone queue is kept at most two buffers deep, so two sound cards that run at slightly different speeds never let the delay grow. Underruns and overruns are counted and shown (5.8, 5.9).
+- **One sample rate:** both devices are opened at the rate chosen in Settings, and SDL converts when a card can't do it, so the Voice Chain never mixes rates. Recordings are written at that rate. A Recording played at another rate is resampled with a cubic (Catmull-Rom) curve.
+- **Parameter smoothing:** Preset changes glide over 80 ms, tone and level over 30 ms, Mic Gain over 10 ms; Compare crossfades over 10 ms; the listening level ramps over a buffer. Nothing jumps, so nothing clicks.
+- **Denormals:** the audio callbacks flush denormal numbers to zero, so decaying filters never slow the processor down.
+- **Precomputed tables ("caching"):** FFT twiddles and bit-reversal, the Spectral engine's window, and one 4096-point Hann table that every grain reads at its own length are made once. Filter coefficients are recomputed only while a tone setting is moving. Presets and the Recordings list are read once and again only when something changed; a clip is read into memory once when it starts playing.
+- **Windowing and overlap-add:** the Spectral engine uses Hann analysis and synthesis windows at 4× overlap, scaled by the measured window sum; the Grains engine scales each grain by spacing ÷ half-length so overlapping windows add up to the original level. Both are tested to keep the level at a ratio of 1.
 
 ## 6. Settings and saved files
 
@@ -183,9 +216,9 @@ Runs a WAV file (any channels, mixed to mono) through the Voice Chain and writes
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
 
-**Preset file fields:** `version` (1), `name`, `group` (`male`, `female` or `other`), `description`, and the fields in 5.4. Numbers are stored with two decimals.
+**Preset file fields:** `version` (1), `name`, `group` (`male`, `female` or `other`), `description`, and the fields in 5.5. Numbers are stored with two decimals.
 
 ## 7. Logging
 
@@ -195,12 +228,13 @@ The app writes no log files. Problems go to the status line, and the few that ha
 
 `ctest --test-dir build` runs them all. They need no sound card and no display.
 
-- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows slowly and ignores octave jumps; Shifter keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent; Voice Chain with blocks of odd sizes, learning, Start over, Compare; soft limit; Gate; clamping and NaN.
-- **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.4); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
+- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows and ignores octave jumps; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, without delay); knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
+- **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; a full-scale microphone is reported as clipping; settings are clamped.
+- **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
 - **Playback:** Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
-- **Engine:** silent until Listen, then the Changed Voice in both channels; dropout counted; delay kept short; recording without an output device.
-- **Settings:** round trip; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
+- **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device.
+- **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
 - **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
 - **Guide:** every section has a title and text; every knob, button and term a beginner needs is mentioned; Start here is open at first.
 - **Not tested automatically:** a real microphone, real devices coming and going, listening quality by ear, the Guix build.
@@ -209,7 +243,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 
 - **0.1:** everything above but the Guide.
 - **0.1.1:** the Guide.
-- **0.1.2 (this):** Playback, and the Guide folding to a strip.
+- **0.1.2:** Playback, and the Guide folding to a strip.
+- **0.1.3 (this):** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
 ## 10. Parked
@@ -229,8 +264,6 @@ None right now.
 
 - **Target Pitch, not a semitone shift.** A Preset says how high the target voice speaks; the shift is worked out from the speaker. A man and a woman both get the same voice from the same Preset.
 - **Learn My Pitch is on by default**, starting from the Voice Type.
-- **Phase vocoder with true-envelope Formant correction**, not PSOLA: it doesn't break when pitch detection fails on consonants or noise.
-- **32 ms Shifter latency** (2048-sample FFT) so deep voices keep their harmonics apart.
 - **Shifts are limited to one octave** either way; beyond that no voice sounds believable.
 - **Listen is off at first** to avoid feedback through speakers.
 - **Both Recording files are mono** and lined up; the changed one is named after the Preset.
@@ -243,6 +276,12 @@ None right now.
 - **The Guide is a column beside the controls,** open at first and folded to a thin strip with one button, rather than a separate window or a step-by-step tour: it can be read while trying things.
 - **Playback is in the main window,** under recording, with Raw and Changed switching at the same moment, because comparing the two is the reason to listen back.
 - **Listen is muted during playback,** so the user hears the Recording and not themselves.
+- **Grains is the default Voice Engine** and Spectral stays as a choice: Grains keeps the natural shape of each vocal cycle, Spectral is smoother on breathy sound, and the user can compare both on their own voice.
+- **The Gate is a microphone setting**, default -65 dB and gentler than before, because it depends on the room, not the voice; old Presets' `gate_db` is ignored.
+- **Auto Level is on by default**, with a Limiter after it, so a quiet microphone is usable at once and a loud one can't distort.
+- **The Raw Recording is the microphone before Mic Gain**, so it can be changed again later at any level.
+- **Female Presets got a slightly smaller Formant shift** (and the typical woman's Formant Scale is 1.14), and male ones stop at 0.90, for more natural results from a male voice.
+- **The delay is 45 ms** (from 32 ms) so grains of voices down to 70 Hz fit.
 - **Recordings are read whole into memory** for playback: simple and safe on the audio thread; fine for clips of a few minutes.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
@@ -250,15 +289,22 @@ None right now.
 
 - **Changed Voice:** the sound after the Voice Chain.
 - **Changed Recording:** the WAV file of the Changed Voice.
+- **Auto Level:** the Microphone stage's own gain that brings speech to an even level (5.2).
+- **Clip light:** the light that shows the microphone itself reached full scale (5.2).
 - **Compare:** passing the microphone through unchanged, to hear the difference.
+- **Dropout:** a moment of silence because sound didn't arrive in time (an underrun) or was thrown away (an overrun).
 - **Factory Preset:** a Preset that comes with the app; read-only.
 - **Formant:** a resonance of the throat and mouth; where they lie tells a listener how big the speaker is.
 - **Formant Ratio:** how far the Shifter moves the Formants: Formant Scale ÷ Own Formant Scale.
-- **Formant Scale:** the size of a voice's throat and mouth as a number: 1.00 is an average adult man, about 1.17 an average adult woman. Shown as *Voice size*.
-- **Guide:** the column that explains the app to a beginner (5.10).
-- **Gate:** the step that turns quiet sound down, so background noise isn't changed into noise.
+- **Formant Scale:** the size of a voice's throat and mouth as a number: 1.00 is an average adult man, about 1.14 an average adult woman. Shown as *Voice size*.
+- **Grains:** the default Voice Engine: pitch-synchronous grains (5.3).
+- **Guide:** the column that explains the app to a beginner (5.11).
+- **Gate:** the step in the Microphone stage that turns quiet sound down, so background noise isn't changed into noise.
 - **Learn My Pitch:** the app listening to the speaker and keeping the Own Pitch up to date.
+- **Limiter:** the step that keeps the microphone's peaks under -1 dBFS (5.2).
 - **Listen:** playing the Changed Voice on the output while speaking.
+- **Mic Gain:** the user's own gain for the microphone (5.2).
+- **Microphone stage:** Mic Gain, Auto Level, the Limiter and the Gate (5.2).
 - **Own Formant Scale:** the speaker's Formant Scale, from the Voice Type.
 - **Own Pitch:** how high the speaker usually speaks, in Hz.
 - **Own Voice:** the Own Pitch and the Own Formant Scale together.
@@ -266,14 +312,16 @@ None right now.
 - **Pitch Ratio:** how far the Shifter moves the pitch: Target Pitch ÷ Own Pitch.
 - **Preset:** a named Target Voice with a description and a group.
 - **Raw Recording:** the WAV file of the microphone as it was.
-- **Recordings box:** the part of the panel that lists Recordings and plays them back (5.6).
+- **Recordings box:** the part of the panel that lists Recordings and plays them back (5.7).
 - **Recording:** one Raw Recording and one Changed Recording made together.
 - **Recording Folder:** where Recordings go.
 - **Shifter:** the step that moves Pitch and Formants.
+- **Spectral:** the second Voice Engine: a phase vocoder (5.3).
 - **Spectral Envelope:** the smooth outline of a sound's spectrum; its peaks are the Formants.
 - **Target Pitch:** the usual speaking pitch of the voice to sound like.
 - **Target Voice:** the voice to sound like: a Target Pitch, a Formant Scale and the tone settings.
 - **User Preset:** a Preset the user saved.
 - **Voice Chain:** everything the microphone sound goes through, in order (5.1).
-- **Voice Settings:** the eight values of a Target Voice (5.4).
+- **Voice Engine:** which method the Shifter uses: Grains or Spectral (5.3).
+- **Voice Settings:** the seven values of a Target Voice (5.5).
 - **Voice Type:** *Lower* or *Higher*, the kind of speaker the app starts from.

@@ -4,11 +4,10 @@
   "group": "female",
   "description": "Soft and airy, close to a whisper.",
   "pitch_hz": 210,
-  "formant_scale": 1.17,
+  "formant_scale": 1.14,
   "breath": 0.35,
   "warmth_db": -1,
   "presence_db": 0,
   "air_db": 2.5,
-  "gate_db": -55,
   "output_db": 0
 }

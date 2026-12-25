@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "dsp/fft.h"
+#include "dsp/biquad.h"
 
 #include <cstdint>
 #include <span>
@@ -13,8 +13,17 @@ namespace vc {
 struct ShiftControl {
     float pitchRatio = 1.f;    // output pitch ÷ input pitch; 2 is an octave up
     float formantRatio = 1.f;  // how far the Formants move: above 1 sounds like a smaller person
-    float breath = 0.f;        // 0..1, how much breath noise to add along the voice's own spectrum
-    float ownPitchHz = 150.f;  // the speaker's usual pitch; tells the envelope how smooth to be
+    float breath = 0.f;        // 0..1, how much breath noise to add along the voice
+    float ownPitchHz = 150.f;  // the speaker's usual pitch; readings far from it are taken for errors
+
+    bool operator==(const ShiftControl&) const = default;
+};
+
+/// @brief One analysis mark: a point the Shifter cuts a grain around.
+struct Mark {
+    int64_t at = 0;      // absolute input sample
+    float period = 0.f;  // samples to the next mark
+    bool voiced = false;
 };
 
 /// @brief Everything a running Shifter remembers. Owned by the audio thread.
@@ -22,21 +31,31 @@ struct ShiftControl {
 /// The buffers are made once by makeShifter() and then changed in place, because the audio thread
 /// may not allocate (coding-style: audio exception). Only runShifter() touches them.
 struct ShifterState {
-    std::size_t size = 2048;  // FFT length in samples
-    std::size_t hop = 512;    // samples between frames
     float rate = 48000.f;
-    FftPlan plan;
-    std::vector<float> window;
-    float outScale = 1.f;
-
-    std::vector<float> inFifo, outFifo, outAccum;
-    std::size_t rover = 0;
-
-    std::vector<Complex> spectrum, work, out;
-    std::vector<float> magnitude, phase, lastPhase, trueBin, logMagnitude, envelope;
-    std::vector<int> peaks, prevPeaks;
-    std::vector<float> peakPhase, prevPeakPhase;
-    std::size_t prevPeakCount = 0;
+    int latency = 2048;           // samples from input to output
+    int unvoicedPeriod = 240;     // grain spacing where there is no pitch: 5 ms
+    std::vector<float> hann;      // one Hann window, made once and read at any grain length
+    std::vector<float> input;     // ring of the last samples, by absolute index
+    std::vector<float> output;    // ring that grains are added into, by absolute index
+    int64_t written = 0;          // input samples taken so far
+    // Pitch: YIN on a copy at a quarter of the rate.
+    int decimation = 4;
+    BiquadCoeffs antiAlias;
+    BiquadState antiAlias1, antiAlias2;
+    std::vector<float> slow, slowWindow, scratch, region;
+    std::size_t slowAt = 0;
+    int slowFill = 0, sinceDetect = 0;
+    float period = 0.f;           // current pitch period in samples; 0 while unvoiced
+    float pendingPeriod = 0.f;    // a reading far from the current one, waiting to be confirmed
+    int unvoicedCount = 0;
+    // Marks
+    std::vector<Mark> marks;      // ring of analysis marks ahead of the synthesis point
+    std::size_t markHead = 0, markCount = 0;
+    double nextSynthesis = 0.0;   // where the next grain goes, in output samples
+    // Breath
+    BiquadCoeffs breathLow, breathHigh;
+    BiquadState breathState1, breathState2;
+    float breathLevel = 0.f;
     uint32_t noise = 0x9E3779B9u;
 };
 
@@ -48,26 +67,24 @@ int shifterLatency(const ShifterState& s);
 
 /// @brief Change the pitch and Formants of `in` and write the result to `out`, which may be the same buffer.
 ///
-/// Peak-locked phase vocoder (Laroche and Dolson, 1999): each spectral peak moves with its neighbors,
-/// which keeps a voice clear instead of phasey. The spectral envelope is measured by the true-envelope
-/// method and put back where `control.formantRatio` says, so pitch and Formants move independently.
+/// Pitch-synchronous overlap-add (TD-PSOLA): the voice is cut into grains two periods long, centred one
+/// pitch period apart, and laid down again at the new period. Each grain keeps the shape of the throat
+/// and mouth, so the voice keeps its own Formants; stretching or squeezing each grain moves them as
+/// `control.formantRatio` says. Breath, consonants and silence pass through at their own pace.
+/// See spec: Shifter.
 /// @param s       The Shifter's state, changed in place.
 /// @param control How to shift this block.
 /// @param in      Mono samples.
 /// @param out     Room for as many samples as `in` has.
 void runShifter(ShifterState& s, const ShiftControl& control, std::span<const float> in, std::span<float> out);
 
-/// @brief Turn the log magnitudes in `logMagnitude` into a smooth spectral envelope, also in log units.
-///
-/// Repeats cepstral smoothing so the envelope rests on the harmonics instead of between them (true envelope).
-/// Exposed for tests.
-/// @param plan         An FFT plan of the spectrum's full size.
-/// @param logMagnitude size / 2 + 1 natural-log magnitudes.
-/// @param cutoff       Highest quefrency kept, in samples: smaller is smoother.
-/// @param iterations   How many times to raise the envelope onto the peaks.
-/// @param work         Scratch room for plan.size values.
-/// @param smoothed     Receives size / 2 + 1 values.
-void trueEnvelope(const FftPlan& plan, std::span<const float> logMagnitude, int cutoff, int iterations,
-                  std::span<Complex> work, std::span<float> smoothed);
+/// @brief Return the offset, within ±`reach`, at which `x` around `candidate` looks most like it does
+/// around `previous`. Pitch marks then stay on the same point of each cycle. Exposed for tests.
+/// @param x         The signal, indexed so that both windows fit.
+/// @param previous  Centre of the window to match.
+/// @param candidate Where the next mark is expected.
+/// @param halfWidth Half the length of the compared windows.
+/// @param reach     How far from `candidate` to look, either way.
+int bestAlignment(std::span<const float> x, std::size_t previous, std::size_t candidate, int halfWidth, int reach);
 
 }  // namespace vc

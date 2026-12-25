@@ -77,6 +77,12 @@ struct PanelState {
     TakeSide side = TakeSide::Changed;  // which of its files plays
     double cursorSeconds = 0.0;         // where Play starts
     bool askDeleteTake = false;
+    // The clip light stays lit for a moment after the microphone clipped.
+    int clipsSeen = 0;
+    double clipLitUntil = 0.0;  // ImGui time
+    // Dropouts are shown for a moment after they happen.
+    int glitchesSeen = 0;
+    double glitchShownUntil = 0.0;
 };
 
 /// @brief Return the Preset named `name`, or nullptr.

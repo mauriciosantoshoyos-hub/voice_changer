@@ -1,5 +1,12 @@
 # Spec review log
 
+## v0.4 (2026-12-25)
+
+- **What:** added the Microphone stage and box (5.2: Mic Gain, Auto Level, Limiter, Clip light, the Gate moved out of Presets), the Grains engine as the default Shifter with the phase vocoder kept as Spectral (5.3), faster learning of the Own Pitch (5.4), retuned Formant Scales (5.5), dropout reporting (5.8, 5.9) and a section on real-time audio (5.13). Sections renumbered.
+- **Why:** M tried it on real hardware: "the mic keeps clipping and the changed voice sounds synthetic", and asked for mic controls and sound-processing best practices (buffering, caching).
+- **Found in M's recordings:** the raw file never reached full scale (peak -11.6 dBFS, speech around -31 dBFS), so nothing clipped digitally. It is band-limited at 7 kHz, as a Bluetooth headset sends it, and a third of it is exact silence where the headset's own noise cancelling closed. The old Gate (-55 dB, 3 dB per dB) took up to 13 dB off quiet speech, which cut word endings. The Own Pitch started at 120 Hz against M's 108 Hz and learned slowly, so Big Guy came out at 81 Hz instead of 90.
+- **Decided:** see "Decided here" in spec.md: Grains by default with Spectral as a choice, the Gate as a microphone setting, Auto Level on, smaller Formant shifts for female voices, 45 ms delay.
+
 ## v0.3 (2026-12-25)
 
 - **What:** added Playback (5.6): a Recordings box that lists Recordings, plays the raw or the changed file, switches at the same moment, seeks and deletes. The Guide now folds to a thin strip instead of disappearing. Sections renumbered.

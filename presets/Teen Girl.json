@@ -4,11 +4,10 @@
   "group": "female",
   "description": "A girl of about fifteen.",
   "pitch_hz": 235,
-  "formant_scale": 1.22,
+  "formant_scale": 1.19,
   "breath": 0.12,
   "warmth_db": -2,
   "presence_db": 1,
   "air_db": 2,
-  "gate_db": -55,
   "output_db": 0
 }

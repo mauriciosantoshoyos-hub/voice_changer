@@ -19,6 +19,7 @@ using namespace vc;
 constexpr const char* kUsage =
     "voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher]\n"
     "                     [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32]\n"
+    "                     [--mic-gain-db DB] [--no-auto-level] [--gate-db DB]\n"
     "Environment: VC_PRESET_DIR (the Factory Presets)\n";
 
 struct Options {
@@ -27,6 +28,7 @@ struct Options {
     std::optional<float> ownPitchHz;
     bool learn = true;
     int bits = 24;
+    MicSettings mic;
 };
 
 /// Return the options, or an error message for a wrong command line.
@@ -45,6 +47,12 @@ Result<Options> parseArgs(int argc, char** argv) {
             o.own = std::strcmp(argv[++i], "higher") == 0 ? VoiceType::Higher : VoiceType::Lower;
         } else if (a == "--own-pitch-hz" && hasValue) {
             o.ownPitchHz = static_cast<float>(std::atof(argv[++i]));
+        } else if (a == "--mic-gain-db" && hasValue) {
+            o.mic.gainDb = static_cast<float>(std::atof(argv[++i]));
+        } else if (a == "--gate-db" && hasValue) {
+            o.mic.gateDb = static_cast<float>(std::atof(argv[++i]));
+        } else if (a == "--no-auto-level") {
+            o.mic.autoLevel = false;
         } else if (a == "--no-learn") {
             o.learn = false;
         } else if (a == "--bits" && hasValue) {
@@ -84,6 +92,7 @@ int run(const Options& o) {
     control.own = typicalVoice(o.own);
     if (o.ownPitchHz) control.own.pitchHz = *o.ownPitchHz;
     control.learn = o.learn;
+    control.mic = o.mic;
 
     ChainState chain = makeChain(static_cast<float>(sound.sampleRate));
     const std::size_t latency = static_cast<std::size_t>(chainLatency(chain));

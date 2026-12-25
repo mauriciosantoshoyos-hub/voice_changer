@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "dsp/chain.h"
 #include "dsp/voice.h"
 
 #include <filesystem>
@@ -32,6 +33,8 @@ struct UiPrefs {
     int recordingBits = 24;
     std::string presetName = "Everyday Man";  // the Preset last chosen
     VoiceSettings voice;          // the Voice Settings in use, edits included
+    MicSettings mic;              // Mic Gain, Auto Level and the Gate
+    VoiceEngine engine = VoiceEngine::Grains;
     bool seenHeadphoneHint = false;
     bool showGuide = true;        // the Guide beside the controls; shown at first
 

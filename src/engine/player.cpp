@@ -5,6 +5,17 @@
 #include <cmath>
 
 namespace vc {
+namespace {
+
+/// A smooth curve through the four samples around `i` (Catmull-Rom). When the rates match, t is 0 and this
+/// is exactly s[i]; when they don't, it keeps the high end cleaner than a straight line between two samples.
+float cubicAt(const std::vector<float>& s, std::size_t i, float t) {
+    const float a = s[i > 0 ? i - 1 : i], b = s[i], c = s[i + 1], d = s[i + 2 < s.size() ? i + 2 : i + 1];
+    const float c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2.f * c - 0.5f * d, c3 = 0.5f * (d - a) + 1.5f * (b - c);
+    return ((c3 * t + c2) * t + c1) * t + b;
+}
+
+}  // namespace
 
 Player::~Player() { stop(); }
 
@@ -61,9 +72,7 @@ void Player::mix(float* stereo, int frames, float outputRate) {
                 at = static_cast<double>(s.size());
                 break;
             }
-            // Linear interpolation is enough: the rates match unless the output's rate was changed since.
-            const float t = static_cast<float>(at - static_cast<double>(whole));
-            const float y = s[whole] + (s[whole + 1] - s[whole]) * t;
+            const float y = cubicAt(s, whole, static_cast<float>(at - static_cast<double>(whole)));
             stereo[2 * i] += y;
             stereo[2 * i + 1] += y;
             at += step;

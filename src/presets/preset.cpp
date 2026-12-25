@@ -66,7 +66,6 @@ Result<Preset> parsePreset(const std::string& jsonText, PresetOrigin origin) {
     p.voice.warmthDb = readFloat(j, "warmth_db", d.warmthDb);
     p.voice.presenceDb = readFloat(j, "presence_db", d.presenceDb);
     p.voice.airDb = readFloat(j, "air_db", d.airDb);
-    p.voice.gateDb = readFloat(j, "gate_db", d.gateDb);
     p.voice.outputDb = readFloat(j, "output_db", d.outputDb);
     p.voice = clampVoice(p.voice);
     p.origin = origin;
@@ -87,7 +86,6 @@ std::string dumpPreset(const Preset& preset) {
                     {"warmth_db", round2(v.warmthDb)},
                     {"presence_db", round2(v.presenceDb)},
                     {"air_db", round2(v.airDb)},
-                    {"gate_db", round2(v.gateDb)},
                     {"output_db", round2(v.outputDb)}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

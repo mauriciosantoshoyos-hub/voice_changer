@@ -18,13 +18,12 @@ VoiceSettings clampVoice(VoiceSettings v) {
     v.warmthDb = inRange(v.warmthDb, kToneRange);
     v.presenceDb = inRange(v.presenceDb, kToneRange);
     v.airDb = inRange(v.airDb, kToneRange);
-    v.gateDb = inRange(v.gateDb, kGateRange);
     v.outputDb = inRange(v.outputDb, kOutputRange);
     return v;
 }
 
 OwnVoice typicalVoice(VoiceType type) {
-    return type == VoiceType::Lower ? OwnVoice{120.f, 1.f} : OwnVoice{210.f, 1.17f};
+    return type == VoiceType::Lower ? OwnVoice{120.f, 1.f} : OwnVoice{210.f, 1.14f};
 }
 
 ShiftControl controlFor(const VoiceSettings& target, const OwnVoice& own) {
@@ -49,7 +48,8 @@ float softClip(float x) {
 
 float gateGain(float levelDb, float thresholdDb) {
     if (thresholdDb <= kGateRange.min || levelDb >= thresholdDb) return 1.f;
-    return dbToGain(std::max(-80.f, 3.f * (levelDb - thresholdDb)));
+    // 2 dB down for each dB under, at most 40 dB: soft enough that quiet word endings survive.
+    return dbToGain(std::max(-40.f, 2.f * (levelDb - thresholdDb)));
 }
 
 float dbToGain(float db) { return std::pow(10.f, db / 20.f); }

@@ -55,7 +55,7 @@ const ui::KnobSpec kPitchKnob{"pitch", "Pitch", kPitchRange.min, kPitchRange.max
 const ui::KnobSpec kFormantKnob{"formant", "Voice size", kFormantRange.min, kFormantRange.max, kFormantRange.fallback, false,
                                 [](float v) { return format("%.2f\u00D7", v); },
                                 "The Formant Scale: how big the throat and mouth of the voice are. 1.00 is an average man, "
-                                "about 1.17 an average woman. Higher sounds smaller and younger, lower sounds bigger."};
+                                "about 1.14 an average woman. Higher sounds smaller and younger, lower sounds bigger."};
 const ui::KnobSpec kBreathKnob{"breath", "Breath", kBreathRange.min, kBreathRange.max, kBreathRange.fallback, false,
                                [](float v) { return format("%.0f%%", 100.0 * v); },
                                "Breath noise that follows the voice. A little makes a voice softer and more human."};
@@ -64,7 +64,7 @@ const ui::KnobSpec kWarmthKnob{"warmth", "Warmth", kToneRange.min, kToneRange.ma
 const ui::KnobSpec kPresenceKnob{"presence", "Presence", kToneRange.min, kToneRange.max, 0.f, false, dbText,
                                  "More or less clarity around 3 kHz: how forward the voice sounds."};
 const ui::KnobSpec kAirKnob{"air", "Air", kToneRange.min, kToneRange.max, 0.f, false, dbText,
-                            "More or less sparkle above 8 kHz."};
+                            "More or less sparkle above 6 kHz."};
 const ui::KnobSpec kGateKnob{"gate", "Gate", kGateRange.min, kGateRange.max, kGateRange.fallback, false,
                              [](float v) { return v <= kGateRange.min ? std::string("Off") : format("%.0f dB", v); },
                              "Turns down sound quieter than this, such as a fan or the room, so it isn't changed into noise. "
@@ -153,6 +153,74 @@ void drawPresetList(PanelState& state, const Style& s) {
     (void)s;
 }
 
+void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
+    ui::beginCard(s, "mic", "Microphone", CardKind::Level, 0.f);
+    MicSettings& m = state.prefs.mic;
+    const double now = ImGui::GetTime();
+    if (host.meters.clips != state.clipsSeen) {
+        state.clipsSeen = host.meters.clips;
+        state.clipLitUntil = now + 2.0;
+    }
+    const bool clipping = now < state.clipLitUntil;
+    const float meterW = std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 15.f * s.px);
+    ui::meter(s, "Level", host.meters.micPeak, meterW);
+    ui::hint("The microphone after Gain and Auto Level: what the voice changer hears. Speak so it stays out of the red.");
+    ImGui::SameLine();
+    ui::litButton("Clip", clipping, s.theme.record, s.theme.onRecord);
+    ui::hint("Lights up when the microphone itself is too loud. Mic Gain can't undo that: turn the microphone's "
+             "own level down in your system's sound settings, for example with pavucontrol.");
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (host.meters.limitingDb > 0.5f) {
+        ImGui::TextDisabled("limiting %.0f dB", static_cast<double>(host.meters.limitingDb));
+    } else if (host.meters.gateGain < 0.5f && host.meters.inputPeak > 1e-4f) {
+        ImGui::TextDisabled("gate closed");
+    } else {
+        ImGui::TextDisabled(" ");
+    }
+    ui::hint("Limiting: the Limiter is keeping loud sounds from distorting. Gate closed: the room is quiet enough "
+             "that the Gate turns it down.");
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Gain");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(9.f * s.px);
+    ImGui::SliderFloat("##micgain", &m.gainDb, kMicGainRange.min, kMicGainRange.max, "%+.0f dB");
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) m.gainDb = 0.f;
+    ui::hint("Makes the microphone louder or quieter before anything else. Double-click: back to 0 dB.");
+    ui::flow(ImGui::CalcTextSize("Auto level").x + 9.f * s.px);
+    ImGui::BeginGroup();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Auto level");
+    ImGui::SameLine();
+    if (ui::toggle(s, "autolevel", m.autoLevel)) m.autoLevel = !m.autoLevel;
+    if (m.autoLevel) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%+.0f dB", static_cast<double>(host.meters.autoGainDb));
+    }
+    ImGui::EndGroup();
+    ui::hint("Brings your speech to an even level by itself: up slowly when you are quiet, down quickly when you are loud. "
+             "It never turns up silence.");
+    ui::flow(15.f * s.px);
+    ImGui::BeginGroup();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Gate");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(9.f * s.px);
+    ImGui::SliderFloat("##gate", &m.gateDb, kGateRange.min, kGateRange.max, m.gateDb <= kGateRange.min ? "Off" : "%.0f dB");
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) m.gateDb = kGateRange.fallback;
+    ImGui::EndGroup();
+    ui::hint("Turns down sound quieter than this, such as a fan or the room. Too high cuts off quiet words; "
+             "all the way left turns it off. Double-click: back to -65 dB.");
+    if (clipping) {
+        ImGui::PushStyleColor(ImGuiCol_Text, s.theme.record);
+        ImGui::TextWrapped("The microphone itself is clipping. Turn its level down in your system's sound settings.");
+        ImGui::PopStyleColor();
+    }
+    ui::endCard();
+}
+
 void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
     ui::beginCard(s, "own", "Your voice", CardKind::Source, 0.f);
     UiPrefs& p = state.prefs;
@@ -169,7 +237,7 @@ void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
     ui::hint("A typical man's voice. Starts from 120 Hz and a voice size of 1.00.");
     ImGui::SameLine(0, 0);
     if (ui::button(s, "Higher", p.voiceType == VoiceType::Higher)) choose(VoiceType::Higher);
-    ui::hint("A typical woman's voice. Starts from 210 Hz and a voice size of 1.17.");
+    ui::hint("A typical woman's voice. Starts from 210 Hz and a voice size of 1.14.");
 
     ui::flow(ImGui::CalcTextSize("Learn my pitch").x + 4.f * s.px);
     ImGui::BeginGroup();
@@ -235,7 +303,6 @@ void drawTargetVoice(PanelState& state, const HostInfo& host, const Style& s) {
     place(kWarmthKnob, v.warmthDb);
     place(kPresenceKnob, v.presenceDb);
     place(kAirKnob, v.airDb);
-    place(kGateKnob, v.gateDb);
     place(kOutputKnob, v.outputDb);
 
     const ShiftControl shift = controlFor(v, OwnVoice{host.meters.ownPitchHz > 0.f && state.prefs.learnPitch ? host.meters.ownPitchHz : state.prefs.ownPitchHz,
@@ -298,11 +365,19 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     if (ui::toggle(s, "bypass", state.bypass)) state.bypass = !state.bypass;
     ui::hint("While on, you hear your own voice unchanged. Recordings still get both files.");
     if (!p.seenHeadphoneHint) ImGui::TextDisabled("Put on headphones before you turn on Listen.");
+    const int glitches = host.meters.dropouts + host.meters.overruns;
+    if (glitches != state.glitchesSeen) {
+        state.glitchesSeen = glitches;
+        // Sound cards often stumble once while they start; only later dropouts are worth a word.
+        if (ImGui::GetTime() > 3.0) state.glitchShownUntil = ImGui::GetTime() + 5.0;
+    }
+    if (ImGui::GetTime() < state.glitchShownUntil) {
+        ImGui::PushStyleColor(ImGuiCol_Text, s.theme.record);
+        ImGui::TextWrapped("The sound dropped out. A bigger buffer in Settings may help.");
+        ImGui::PopStyleColor();
+    }
 
     const float meterW = std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 16.f * s.px);
-    ui::meter(s, "Mic", host.meters.inputPeak, meterW);
-    ImGui::SameLine();
-    ImGui::TextDisabled(host.meters.gateGain < 0.5f && host.meters.inputPeak > 1e-3f ? "gate closed" : "");
     ui::meter(s, "Voice", host.meters.outputPeak, meterW);
 
     ImGui::Spacing();
@@ -451,6 +526,19 @@ void drawSettings(PanelState& state, const HostInfo& host, const Style& s) {
     }
     ui::hint("Smaller buffers answer sooner but may crackle on a busy computer.");
     ImGui::TextDisabled("Delay from mouth to ear: about %.0f ms", static_cast<double>(host.meters.latencyMs));
+    ImGui::TextDisabled("Dropouts so far: %d late from the microphone, %d thrown away", host.meters.dropouts, host.meters.overruns);
+    ui::hint("A dropout is a moment of silence because the computer was too busy. If the numbers keep growing, "
+             "choose a bigger buffer.");
+    ImGui::Separator();
+    ImGui::TextUnformatted("Voice engine");
+    ImGui::SameLine();
+    if (ui::button(s, "Grains", p.engine == VoiceEngine::Grains)) p.engine = VoiceEngine::Grains;
+    ui::hint("Cuts your voice into tiny pieces, one per vibration of the vocal cords, and lays them down at the new "
+             "pitch. The most natural for speech. The default.");
+    ImGui::SameLine(0, 0);
+    if (ui::button(s, "Spectral", p.engine == VoiceEngine::Spectral)) p.engine = VoiceEngine::Spectral;
+    ui::hint("Moves the voice in the frequency domain. Smoother on breathy or noisy sound, but it can sound a little "
+             "more synthetic.");
     ImGui::Separator();
     ImGui::TextUnformatted("Recordings");
     for (const int bits : kAllowedBits) {
@@ -632,7 +720,7 @@ VoiceSettings storedVoice(const VoiceSettings& voice) {
     // The same rounding as dumpPreset(), so what is saved and what is in use compare equal.
     const auto r = [](float x) { return std::round(x * 100.f) / 100.f; };
     const VoiceSettings v = clampVoice(voice);
-    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.gateDb), r(v.outputDb)};
+    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.outputDb)};
 }
 
 bool isEdited(const VoiceSettings& voice, const Preset* preset) {
@@ -650,6 +738,8 @@ OwnVoice ownVoiceOf(const UiPrefs& p) { return OwnVoice{p.ownPitchHz, typicalVoi
 ChainControl chainControlOf(const PanelState& state) {
     ChainControl c;
     c.voice = state.prefs.voice;
+    c.mic = state.prefs.mic;
+    c.engine = state.prefs.engine;
     c.own = ownVoiceOf(state.prefs);
     c.learn = state.prefs.learnPitch;
     c.learnReset = state.learnReset;
@@ -697,6 +787,7 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     if (!open || besides) {
         const float controlsW = rest - guideW - ImGui::GetStyle().ItemSpacing.x;
         ImGui::BeginChild("right", ImVec2(controlsW, -statusH), ImGuiChildFlags_None);
+        drawMicrophone(state, host, s);
         drawOwnVoice(state, host, s);
         drawTargetVoice(state, host, s);
         drawListenAndRecord(state, host, s);

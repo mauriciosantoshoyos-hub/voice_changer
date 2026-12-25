@@ -6,16 +6,32 @@ namespace vc {
 std::vector<GuideSection> guideSections() {
     return {
         {"Start here",
-         {"Five steps to your first changed voice:",
+         {"Six steps to your first changed voice:",
           "1. Put on headphones. With speakers, the changed voice goes back into the microphone and howls.",
-          "2. Under Your voice, choose Lower if you have a typical man's voice, Higher for a typical woman's.",
-          "3. Pick a voice in the list on the left, for example Everyday Woman or Everyday Man.",
-          "4. Turn on Listen and talk normally for a few seconds. The app learns how high you speak.",
-          "5. Press Record when you are ready. Press it again to stop. The recording shows up under Recordings, "
+          "2. Talk normally and watch Level under Microphone. It should move well into the bar but stay out of the "
+          "red, and Clip should stay dark. Auto level, on at first, helps with that.",
+          "3. Under Your voice, choose Lower if you have a typical man's voice, Higher for a typical woman's.",
+          "4. Pick a voice in the list on the left, for example Everyday Woman or Everyday Man.",
+          "5. Turn on Listen and talk normally for a few seconds. The app learns how high you speak.",
+          "6. Press Record when you are ready. Press it again to stop. The recording shows up under Recordings, "
           "where you can play it back.",
           "Click a heading here to open or close it. The \u00BB at the top right of this Guide, or Guide at the top "
           "of the window, folds it away to a thin strip; the \u00AB on the strip opens it again."},
          true},
+        {"Microphone",
+         {"Everything else depends on a clean microphone signal, so start here.",
+          "- Level: what the voice changer hears, after Gain and Auto level. Speak so it moves well into the bar and "
+          "stays out of the red.",
+          "- Clip: lights up when the microphone itself is too loud, before the app gets the sound. Nothing in the app "
+          "can undo that: turn the microphone's own level down in your system's sound settings, for example in "
+          "pavucontrol under Input Devices, until Clip stays dark.",
+          "- Gain: makes the microphone louder or quieter. Raise it if Level hardly moves.",
+          "- Auto level: brings your speech to an even level by itself. It rises slowly when you are quiet and falls "
+          "quickly when you are loud, and it never turns up silence. The number beside it shows what it adds now.",
+          "- A Limiter after them keeps loud sounds from distorting; \"limiting\" shows while it works.",
+          "- Gate: turns down sound quieter than its setting, such as a fan or the room. If the ends of quiet words "
+          "get cut off, move it left; all the way left turns it off. \"gate closed\" shows while it holds sound back.",
+          "- Headsets with their own noise cancelling already silence the room; then the Gate can stay low or off."}},
         {"Your voice",
          {"The app changes your voice relative to how you already sound, so it needs to know a little about you.",
           "- Lower or Higher: your kind of voice. It tells the app how big your throat and mouth are.",
@@ -35,13 +51,12 @@ std::vector<GuideSection> guideSections() {
           "Right-click lets you type a value. Hover over any knob for a short explanation.",
           "- Pitch: how high the new voice usually speaks. Men mostly speak between 85 and 155 Hz, women between "
           "165 and 255 Hz.",
-          "- Voice size: how big the throat and mouth of the new voice are. 1.00 is an average man, about 1.17 an "
+          "- Voice size: how big the throat and mouth of the new voice are. 1.00 is an average man, about 1.14 an "
           "average woman. Higher sounds smaller and younger; lower sounds bigger and older.",
           "- Breath: adds soft breath noise that follows the voice.",
           "- Warmth: more or less body and chest.",
           "- Presence: more or less clarity; how close and forward the voice sounds.",
           "- Air: more or less sparkle on S and T sounds.",
-          "- Gate: turns down sound quieter than this, like a fan or the room. Off at its lowest setting.",
           "- Level: how loud the changed voice is, for listening and for the recording."}},
         {"Making it believable",
          {"A changed voice sounds real when pitch and voice size go together, the way they do in people.",
@@ -52,7 +67,10 @@ std::vector<GuideSection> guideSections() {
           "- Speak the way the new voice would. Pitch and size are only part of it: speed, energy and pauses matter "
           "as much.",
           "- A little Breath (5 to 20%) makes most voices softer and more human, especially female ones.",
-          "- If quiet words sound watery, lower the Gate. If the room hisses between words, raise it.",
+          "- If quiet words sound watery or get cut off, lower the Gate. If the room hisses between words, raise it.",
+          "- Give the app a few seconds of normal talking first, so it knows your pitch; the shift is right from then on.",
+          "- Try the other voice engine in Settings. Grains, the default, sounds most natural for speech; Spectral is "
+          "smoother on breathy voices.",
           "- Use Compare to switch to your own voice for a moment and hear the difference."}},
         {"Saving your own presets",
          {"Any knob you turn marks the voice as \"(edited)\" in its title.",
@@ -103,6 +121,10 @@ std::vector<GuideSection> guideSections() {
          {"Settings… at the top right chooses the microphone, the headphones or speakers, the sample rate and the "
           "buffer.",
           "- A smaller buffer answers sooner but may crackle on a busy computer. 256 is a good start.",
+          "- Voice engine: Grains (natural, the default) or Spectral (smoother on breath and noise). Compare them on a "
+          "recording.",
+          "- Bluetooth headsets send the microphone in a narrow band, so voices sound duller through them. A wired "
+          "or USB microphone sounds better.",
           "- If no microphone is found, Record is greyed out and the line at the bottom says why.",
           "- A\u2212 and A+ change the text size; the number puts it back to normal. Light and Dark switch the "
           "colors. The app remembers both."}},
@@ -111,8 +133,10 @@ std::vector<GuideSection> guideSections() {
           "- The Mic meter doesn't move: choose the microphone in Settings, and check it isn't muted in your "
           "system's sound settings.",
           "- It howls or whistles: use headphones, or turn Listen off.",
-          "- The voice sounds robotic or watery: make the shift smaller, lower the Gate, or speak a little closer "
-          "to the microphone.",
+          "- The voice sounds robotic or watery: make the shift smaller, lower the Gate, try the other voice engine in "
+          "Settings, or speak a little closer to the microphone.",
+          "- Clip lights up: turn the microphone's own level down in the system's sound settings.",
+          "- The voice is too quiet: raise Gain, or turn on Auto level.",
           "- The pitch shown under Your voice is wrong: press Start over, then talk normally for a few seconds."}},
     };
 }

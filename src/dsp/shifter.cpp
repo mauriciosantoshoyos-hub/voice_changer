@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dsp/shifter.h"
 
+#include "dsp/pitch.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -8,221 +10,245 @@
 namespace vc {
 namespace {
 
-constexpr float kTwoPi = 2.f * std::numbers::pi_v<float>;
-constexpr int kEnvelopeIterations = 3;
-/// Envelope correction never raises a bin by more than this factor (20 dB), so quiet valleys
-/// don't turn into hiss.
-constexpr float kMaxCorrection = 10.f;
+constexpr std::size_t kRing = 1u << 15;  // 0.68 s at 48 kHz: far more history and room than a grain needs
+constexpr std::size_t kMask = kRing - 1;
+constexpr std::size_t kMaxMarks = 256;
+constexpr float kLowestPitchHz = 70.f;   // longer periods would need more delay than the Shifter has
 
-float wrap(float a) { return a - kTwoPi * std::round(a / kTwoPi); }
+float at(const std::vector<float>& ring, int64_t i) { return ring[static_cast<std::size_t>(i) & kMask]; }
 
-/// Return the value of `v` at a fractional index, holding the last value beyond the end.
-float at(std::span<const float> v, float index) {
-    const float i = std::clamp(index, 0.f, static_cast<float>(v.size() - 1));
-    const std::size_t lo = static_cast<std::size_t>(i);
-    const std::size_t hi = std::min(lo + 1, v.size() - 1);
-    const float t = i - static_cast<float>(lo);
-    return v[lo] + (v[hi] - v[lo]) * t;
+/// The input at a fractional position, by linear interpolation; a grain moved by a Formant Ratio needs it.
+float sampleAt(const std::vector<float>& ring, double position) {
+    const double floor = std::floor(position);
+    const int64_t i = static_cast<int64_t>(floor);
+    const float t = static_cast<float>(position - floor);
+    const float a = at(ring, i), b = at(ring, i + 1);
+    return a + (b - a) * t;
+}
+
+constexpr std::size_t kHannSize = 4096;
+
+/// The Hann window at `x` from -1 to 1, read from the table with linear interpolation: far cheaper than a
+/// cosine for every sample of every grain.
+float hannAt(const std::vector<float>& table, float x) {
+    const float position = (std::clamp(x, -1.f, 1.f) + 1.f) * 0.5f * static_cast<float>(kHannSize);
+    const std::size_t i = std::min(static_cast<std::size_t>(position), kHannSize - 1);
+    const float t = position - static_cast<float>(i);
+    return table[i] + (table[i + 1] - table[i]) * t;
 }
 
 float nextNoise(uint32_t& state) {
     state ^= state << 13;
     state ^= state >> 17;
     state ^= state << 5;
-    return static_cast<float>(state >> 8) / 16777216.f;
+    return static_cast<float>(state >> 8) / 8388608.f - 1.f;
 }
 
-/// Smooth one log spectrum by keeping only its low quefrencies.
-void cepstralSmooth(const FftPlan& plan, std::span<const float> logMag, int cutoff, std::span<Complex> work,
-                    std::span<float> out) {
-    const std::size_t n = plan.size, half = n / 2;
-    for (std::size_t k = 0; k <= half; ++k) work[k] = Complex(logMag[k], 0.f);
-    for (std::size_t k = half + 1; k < n; ++k) work[k] = Complex(logMag[n - k], 0.f);
-    fftInPlace(plan, work, true);
-    const std::size_t keep = static_cast<std::size_t>(std::clamp(cutoff, 2, static_cast<int>(half) - 1));
-    for (std::size_t q = 0; q < n; ++q) {
-        const std::size_t d = std::min(q, n - q);
-        // A half-cosine taper instead of a hard cut, which would ring across the spectrum.
-        const float w = d >= keep ? 0.f : 0.5f + 0.5f * std::cos(std::numbers::pi_v<float> * static_cast<float>(d) / static_cast<float>(keep));
-        work[q] *= w / static_cast<float>(n);
+/// Take a new pitch reading into the current period, guarding against octave errors and single dropouts.
+void takeReading(ShifterState& s, const ShiftControl& c, float hz) {
+    const float own = std::clamp(c.ownPitchHz, kMinPitchHz, kMaxPitchHz);
+    const bool plausible = hz >= std::max(kLowestPitchHz, own / 2.5f) && hz <= own * 2.5f;
+    if (!plausible) hz = 0.f;
+    if (hz <= 0.f) {
+        // Two readings without pitch, 10 ms, before a voice counts as stopped: a single miss is usually an error.
+        if (++s.unvoicedCount >= 2) s.period = 0.f;
+        return;
     }
-    fftInPlace(plan, work, false);
-    for (std::size_t k = 0; k <= half; ++k) out[k] = work[k].real();
-}
-
-/// Find the spectral peaks of `mag`, in rising order. Returns how many there are.
-std::size_t findPeaks(std::span<const float> mag, std::span<int> peaks) {
-    const std::size_t top = mag.size() - 1;
-    const float loudest = *std::max_element(mag.begin(), mag.end());
-    const float floor = loudest * 1e-4f;  // -80 dB under the loudest: below that, nothing is a peak
-    std::size_t count = 0;
-    for (std::size_t k = 2; k + 2 <= top && count < peaks.size(); ++k) {
-        const float m = mag[k];
-        if (m > floor && m > mag[k - 1] && m >= mag[k + 1] && m > mag[k - 2] && m >= mag[k + 2])
-            peaks[count++] = static_cast<int>(k);
+    s.unvoicedCount = 0;
+    const float period = s.rate / hz;
+    if (s.period <= 0.f) {
+        s.period = period;
+        s.pendingPeriod = 0.f;
+        return;
     }
-    return count;
+    // A jump of more than half an octave is believed only when the next reading agrees.
+    if (std::fabs(std::log2(period / s.period)) > 0.5f) {
+        const bool confirmed = s.pendingPeriod > 0.f && std::fabs(std::log2(period / s.pendingPeriod)) < 0.15f;
+        s.pendingPeriod = confirmed ? 0.f : period;
+        if (confirmed) s.period = period;
+        return;
+    }
+    s.pendingPeriod = 0.f;
+    s.period = 0.5f * (s.period + period);
 }
 
-/// Return the output phase a peak at `bin` had in the frame before, if it was there.
-bool previousPhase(const ShifterState& s, std::size_t prevCount, int bin, std::size_t& cursor, float& phase) {
-    while (cursor + 1 < prevCount && std::abs(s.prevPeaks[cursor + 1] - bin) <= std::abs(s.prevPeaks[cursor] - bin)) ++cursor;
-    if (cursor >= prevCount || std::abs(s.prevPeaks[cursor] - bin) > 2) return false;
-    phase = s.prevPeakPhase[cursor];
+/// Feed one input sample to the pitch detector; detect 200 times a second.
+void listen(ShifterState& s, const ShiftControl& c, float x) {
+    const auto f1 = biquadStep(s.antiAlias, s.antiAlias1, x);
+    const auto f2 = biquadStep(s.antiAlias, s.antiAlias2, f1.y);
+    s.antiAlias1 = f1.next;
+    s.antiAlias2 = f2.next;
+    if (s.written % s.decimation != 0) return;
+    const std::size_t size = s.slow.size();
+    s.slow[s.slowAt] = f2.y;
+    s.slowAt = (s.slowAt + 1) % size;
+    s.slowFill = std::min(s.slowFill + 1, static_cast<int>(size));
+    const float slowRate = s.rate / static_cast<float>(s.decimation);
+    if (s.slowFill < static_cast<int>(size) || ++s.sinceDetect < static_cast<int>(slowRate / 200.f)) return;
+    s.sinceDetect = 0;
+    std::copy(s.slow.begin() + static_cast<long>(s.slowAt), s.slow.end(), s.slowWindow.begin());
+    std::copy(s.slow.begin(), s.slow.begin() + static_cast<long>(s.slowAt), s.slowWindow.begin() + static_cast<long>(size - s.slowAt));
+    const auto heard = detectPitch(s.slowWindow, slowRate, s.scratch);
+    takeReading(s, c, heard ? heard->hz : 0.f);
+}
+
+const Mark& markAt(const ShifterState& s, std::size_t i) { return s.marks[(s.markHead + i) % kMaxMarks]; }
+
+void pushMark(ShifterState& s, Mark m) {
+    if (s.markCount == kMaxMarks) return;  // can't happen: marks are used as fast as they are made
+    s.marks[(s.markHead + s.markCount) % kMaxMarks] = m;
+    ++s.markCount;
+}
+
+void popMark(ShifterState& s) {
+    s.markHead = (s.markHead + 1) % kMaxMarks;
+    --s.markCount;
+}
+
+/// Add the next analysis mark after the last one, if the input reaches far enough. Returns false if not yet.
+bool extendMarks(ShifterState& s) {
+    const Mark last = s.markCount ? markAt(s, s.markCount - 1) : Mark{s.written - s.latency, 0.f, false};
+    if (s.period <= 0.f) {
+        const int64_t next = last.at + s.unvoicedPeriod;
+        if (next >= s.written) return false;
+        pushMark(s, {next, static_cast<float>(s.unvoicedPeriod), false});
+        return true;
+    }
+    const int period = static_cast<int>(std::lround(s.period));
+    const int half = period / 2, reach = period / 4;
+    int64_t next = last.at + period;
+    if (next + reach + half >= s.written) return false;
+    if (last.voiced) {
+        // Stay on the same point of each cycle, so grains line up: compare a period's worth around each mark.
+        const int64_t from = last.at - half;
+        const std::size_t length = static_cast<std::size_t>(next + reach + half - from + 1);
+        if (length <= s.region.size()) {
+            for (std::size_t i = 0; i < length; ++i) s.region[i] = at(s.input, from + static_cast<int64_t>(i));
+            const std::span<const float> region(s.region.data(), length);
+            next += bestAlignment(region, static_cast<std::size_t>(half), static_cast<std::size_t>(next - from), half, reach);
+        }
+    }
+    pushMark(s, {next, s.period, true});
     return true;
 }
 
-/// Analyse the frame in s.spectrum: magnitudes, phases, true frequencies and the envelope.
-void analyse(ShifterState& s, const ShiftControl& c) {
-    const std::size_t half = s.size / 2;
-    const float expected = kTwoPi * static_cast<float>(s.hop) / static_cast<float>(s.size);
-    for (std::size_t k = 0; k <= half; ++k) {
-        s.magnitude[k] = std::abs(s.spectrum[k]);
-        s.phase[k] = std::arg(s.spectrum[k]);
-        const float delta = wrap(s.phase[k] - s.lastPhase[k] - static_cast<float>(k) * expected);
-        s.trueBin[k] = static_cast<float>(k) + delta / expected;
-        s.lastPhase[k] = s.phase[k];
-        s.logMagnitude[k] = std::log(s.magnitude[k] + 1e-9f);
+/// Lay down the next grain, if the input and the marks reach far enough. Returns false if not yet.
+bool synthesiseNext(ShifterState& s, const ShiftControl& c) {
+    const int lookahead = s.latency / 2;
+    const double ts = s.nextSynthesis;
+    if (ts > static_cast<double>(s.written - lookahead)) return false;
+    // Make sure a mark lies beyond ts, and forget the ones that are behind it for good.
+    while (s.markCount == 0 || static_cast<double>(markAt(s, s.markCount - 1).at) <= ts)
+        if (!extendMarks(s)) return false;
+    while (s.markCount >= 2 && static_cast<double>(markAt(s, 1).at) <= ts) popMark(s);
+    const Mark& a = markAt(s, 0);
+    const Mark& b = s.markCount >= 2 ? markAt(s, 1) : a;
+    const Mark m = std::fabs(static_cast<double>(a.at) - ts) <= std::fabs(static_cast<double>(b.at) - ts) ? a : b;
+
+    const float ratio = m.voiced ? c.pitchRatio : 1.f;  // breath and consonants keep their own pace
+    const float f = c.formantRatio;
+    const float spacing = m.period / ratio;
+    float sourceHalf = m.voiced ? m.period * std::clamp(f / ratio, 1.f, 1.5f) : m.period * std::max(1.f, f);
+    // Keep within the input that exists, and within the output that hasn't been played yet.
+    sourceHalf = std::min(sourceHalf, static_cast<float>(s.written - 1 - m.at));
+    float grainHalf = sourceHalf / f;
+    const float room = static_cast<float>(ts - static_cast<double>(s.written - s.latency)) - 1.f;
+    grainHalf = std::min(grainHalf, room);
+    const int half = static_cast<int>(grainHalf);
+    if (half >= 2) {
+        // Overlapping Hann windows add up to grainHalf ÷ spacing; dividing by that keeps the level.
+        const float gain = spacing / std::max(grainHalf, spacing);
+        const int64_t centre = static_cast<int64_t>(std::llround(ts));
+        for (int j = -half; j <= half; ++j) {
+            const float w = hannAt(s.hann, static_cast<float>(j) / grainHalf);
+            const float v = sampleAt(s.input, static_cast<double>(m.at) + static_cast<double>(j) * f);
+            s.output[static_cast<std::size_t>(centre + j) & kMask] += gain * w * v;
+        }
     }
-    // Keep quefrencies below half the speaker's period: the envelope then can't follow single harmonics.
-    const int cutoff = static_cast<int>(0.5f * s.rate / std::clamp(c.ownPitchHz, 60.f, 500.f));
-    trueEnvelope(s.plan, s.logMagnitude, cutoff, kEnvelopeIterations, s.work, s.envelope);
-    for (std::size_t k = 0; k <= half; ++k) s.envelope[k] = std::exp(s.envelope[k]);
+    s.nextSynthesis += std::max(1.f, spacing);
+    return true;
 }
 
-/// Build the shifted spectrum in s.out from the analysis.
-void synthesise(ShifterState& s, const ShiftControl& c, std::size_t peakCount, std::size_t prevCount) {
-    const std::size_t half = s.size / 2;
-    const float ratio = c.pitchRatio, formant = c.formantRatio;
-    const float expected = kTwoPi * static_cast<float>(s.hop) / static_cast<float>(s.size);
-    std::fill(s.out.begin(), s.out.end(), Complex(0.f, 0.f));
-    const std::span<const float> env(s.envelope.data(), half + 1);
-    std::size_t cursor = 0;
-    std::size_t regionStart = 0;
-    for (std::size_t p = 0; p < peakCount; ++p) {
-        const int kp = s.peaks[p];
-        std::size_t regionEnd = half;  // the lowest bin between this peak and the next one
-        if (p + 1 < peakCount) {
-            regionEnd = static_cast<std::size_t>(kp);
-            for (int k = kp; k < s.peaks[p + 1]; ++k)
-                if (s.magnitude[static_cast<std::size_t>(k)] < s.magnitude[regionEnd]) regionEnd = static_cast<std::size_t>(k);
-        }
-        const float freq = s.trueBin[static_cast<std::size_t>(kp)];
-        const int shift = static_cast<int>(std::lround(freq * ratio - freq));
-        float phase = 0.f;
-        const float advance = expected * freq * ratio;
-        s.peakPhase[p] = previousPhase(s, prevCount, kp, cursor, phase) ? wrap(phase + advance) : s.phase[static_cast<std::size_t>(kp)];
-        const Complex rotate = std::polar(1.f, s.peakPhase[p] - s.phase[static_cast<std::size_t>(kp)]);
-        for (std::size_t k = regionStart; k <= regionEnd && k <= half; ++k) {
-            const long dest = static_cast<long>(k) + shift;
-            if (dest < 1 || dest > static_cast<long>(half)) continue;
-            const float wanted = at(env, static_cast<float>(dest) / formant);
-            const float gain = std::min(wanted / (env[k] + 1e-12f), kMaxCorrection);
-            s.out[static_cast<std::size_t>(dest)] += s.spectrum[k] * rotate * gain;
-        }
-        regionStart = regionEnd + 1;
-    }
-    if (c.breath > 0.f) {
-        const float binHz = s.rate / static_cast<float>(s.size);
-        for (std::size_t k = 1; k < half; ++k) {
-            const float hz = static_cast<float>(k) * binHz;
-            // Breath lives above the first Formant: fade it in from 700 Hz to 2 kHz.
-            const float fade = std::clamp((hz - 700.f) / 1300.f, 0.f, 1.f);
-            if (fade <= 0.f) continue;
-            const float level = 0.35f * c.breath * fade * at(env, static_cast<float>(k) / formant);
-            s.out[k] += std::polar(level, kTwoPi * nextNoise(s.noise));
-        }
-    }
-    for (std::size_t k = 1; k < half; ++k) s.out[s.size - k] = std::conj(s.out[k]);
-    s.out[0] = Complex(0.f, 0.f);
-    s.out[half] = Complex(s.out[half].real(), 0.f);
-}
-
-/// Turn the frame waiting in s.inFifo into sound in s.outAccum.
-void processFrame(ShifterState& s, const ShiftControl& c) {
-    const std::size_t n = s.size;
-    float energy = 0.f;
-    for (std::size_t i = 0; i < n; ++i) {
-        s.spectrum[i] = Complex(s.inFifo[i] * s.window[i], 0.f);
-        energy += s.inFifo[i] * s.inFifo[i];
-    }
-    std::size_t peakCount = 0;
-    const std::size_t prevCount = s.prevPeakCount;
-    if (energy / static_cast<float>(n) > 1e-10f) {  // about -100 dB; quieter frames are left silent
-        fftInPlace(s.plan, s.spectrum, false);
-        analyse(s, c);
-        peakCount = findPeaks(std::span<const float>(s.magnitude.data(), n / 2 + 1), s.peaks);
-        synthesise(s, c, peakCount, prevCount);
-        fftInPlace(s.plan, s.out, true);
-        for (std::size_t i = 0; i < n; ++i) s.outAccum[i] += s.out[i].real() * s.window[i] * s.outScale;
-    }
-    s.prevPeakCount = peakCount;
-    std::copy_n(s.peaks.begin(), peakCount, s.prevPeaks.begin());
-    std::copy_n(s.peakPhase.begin(), peakCount, s.prevPeakPhase.begin());
+/// Breath noise that follows the level of the voice, in the band where breath lives.
+float breath(ShifterState& s, float amount, float y) {
+    const float level = std::fabs(y);
+    s.breathLevel += (level - s.breathLevel) * (level > s.breathLevel ? 0.02f : 0.002f);
+    if (amount <= 0.f) return 0.f;
+    const auto a = biquadStep(s.breathHigh, s.breathState1, nextNoise(s.noise));
+    const auto b = biquadStep(s.breathLow, s.breathState2, a.y);
+    s.breathState1 = a.next;
+    s.breathState2 = b.next;
+    return amount * s.breathLevel * b.y;
 }
 
 }  // namespace
 
+int bestAlignment(std::span<const float> x, std::size_t previous, std::size_t candidate, int halfWidth, int reach) {
+    int best = 0;
+    float bestScore = -2.f;
+    const auto window = [&](std::size_t centre) { return x.subspan(centre - static_cast<std::size_t>(halfWidth), static_cast<std::size_t>(2 * halfWidth + 1)); };
+    const std::span<const float> ref = window(previous);
+    float refEnergy = 0.f;
+    for (const float v : ref) refEnergy += v * v;
+    for (int d = -reach; d <= reach; ++d) {
+        const std::span<const float> other = window(static_cast<std::size_t>(static_cast<long>(candidate) + d));
+        float dot = 0.f, energy = 0.f;
+        for (std::size_t i = 0; i < ref.size(); ++i) {
+            dot += ref[i] * other[i];
+            energy += other[i] * other[i];
+        }
+        const float score = dot / std::sqrt(refEnergy * energy + 1e-20f);
+        // Ties go to the expected place.
+        if (score > bestScore + 1e-6f || (std::fabs(score - bestScore) <= 1e-6f && std::abs(d) < std::abs(best))) {
+            bestScore = score;
+            best = d;
+        }
+    }
+    return best;
+}
+
 ShifterState makeShifter(float rate) {
     ShifterState s;
     s.rate = rate;
-    // 2048 samples at 44.1 or 48 kHz resolve the harmonics of a deep voice; at other rates keep ~43 ms.
-    s.size = rate > 70000.f ? 4096 : rate < 30000.f ? 1024 : 2048;
-    s.hop = s.size / 4;
-    s.plan = makeFftPlan(s.size);
-    s.window.resize(s.size);
-    for (std::size_t i = 0; i < s.size; ++i)
-        s.window[i] = 0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(i) / static_cast<float>(s.size));
-    float overlap = 0.f;  // what the analysis and synthesis windows add up to at any one sample
-    for (std::size_t i = 0; i < s.size; i += s.hop) overlap += s.window[i] * s.window[i];
-    s.outScale = 1.f / (overlap * static_cast<float>(s.size));
-    s.inFifo.assign(s.size, 0.f);
-    s.outFifo.assign(s.size, 0.f);
-    s.outAccum.assign(2 * s.size, 0.f);
-    s.rover = s.size - s.hop;
-    s.spectrum.assign(s.size, {});
-    s.work.assign(s.size, {});
-    s.out.assign(s.size, {});
-    const std::size_t bins = s.size / 2 + 1;
-    for (auto* v : {&s.magnitude, &s.phase, &s.lastPhase, &s.trueBin, &s.logMagnitude, &s.envelope})
-        v->assign(bins, 0.f);
-    s.peaks.assign(bins / 2, 0);
-    s.prevPeaks.assign(bins / 2, 0);
-    s.peakPhase.assign(bins / 2, 0.f);
-    s.prevPeakPhase.assign(bins / 2, 0.f);
+    // 45 ms: room for a grain two periods of a 70 Hz voice long, half before and half after its centre.
+    s.latency = static_cast<int>(std::lround(0.045f * rate));
+    s.unvoicedPeriod = std::max(16, static_cast<int>(std::lround(0.005f * rate)));
+    s.hann.resize(kHannSize + 1);
+    for (std::size_t i = 0; i <= kHannSize; ++i)
+        s.hann[i] = 0.5f - 0.5f * std::cos(2.f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(kHannSize));
+    s.input.assign(kRing, 0.f);
+    s.output.assign(kRing, 0.f);
+    s.decimation = std::max(1, static_cast<int>(std::lround(rate / 12000.f)));
+    const float slowRate = rate / static_cast<float>(s.decimation);
+    s.antiAlias = lowPass(0.4f * slowRate, 0.707f, rate);
+    s.slow.assign(static_cast<std::size_t>(pitchWindow(slowRate)), 0.f);
+    s.slowWindow = s.slow;
+    s.scratch.assign(static_cast<std::size_t>(slowRate / kMinPitchHz) + 4, 0.f);
+    s.region.assign(static_cast<std::size_t>(4.f * rate / kLowestPitchHz), 0.f);
+    s.marks.assign(kMaxMarks, Mark{});
+    s.breathHigh = highPass(1500.f, 0.707f, rate);
+    s.breathLow = lowPass(6500.f, 0.707f, rate);
     return s;
 }
 
-int shifterLatency(const ShifterState& s) { return static_cast<int>(s.size - s.hop); }
+int shifterLatency(const ShifterState& s) { return s.latency; }
 
 void runShifter(ShifterState& s, const ShiftControl& control, std::span<const float> in, std::span<float> out) {
     ShiftControl c = control;
     c.pitchRatio = std::clamp(c.pitchRatio, 0.5f, 2.f);
     c.formantRatio = std::clamp(c.formantRatio, 0.6f, 1.6f);
     c.breath = std::clamp(c.breath, 0.f, 1.f);
-    const std::size_t latency = s.size - s.hop;
     for (std::size_t i = 0; i < in.size(); ++i) {
-        s.inFifo[s.rover] = in[i];
-        out[i] = s.outFifo[s.rover - latency];
-        if (++s.rover < s.size) continue;
-        s.rover = latency;
-        processFrame(s, c);
-        std::copy_n(s.outAccum.begin(), s.hop, s.outFifo.begin());
-        std::copy(s.outAccum.begin() + static_cast<long>(s.hop), s.outAccum.end(), s.outAccum.begin());
-        std::fill(s.outAccum.end() - static_cast<long>(s.hop), s.outAccum.end(), 0.f);
-        std::copy(s.inFifo.begin() + static_cast<long>(s.hop), s.inFifo.end(), s.inFifo.begin());
-    }
-}
-
-void trueEnvelope(const FftPlan& plan, std::span<const float> logMagnitude, int cutoff, int iterations,
-                  std::span<Complex> work, std::span<float> smoothed) {
-    const std::size_t bins = plan.size / 2 + 1;
-    cepstralSmooth(plan, logMagnitude, cutoff, work, smoothed);
-    // Lift the envelope onto every peak it runs under, then smooth again. cepstralSmooth reads all of its
-    // input before it writes, so it may smooth `smoothed` into itself and no second buffer is needed.
-    for (int i = 0; i < iterations; ++i) {
-        for (std::size_t k = 0; k < bins; ++k) smoothed[k] = std::max(smoothed[k], logMagnitude[k]);
-        cepstralSmooth(plan, std::span<const float>(smoothed.data(), bins), cutoff, work, smoothed);
+        const float x = in[i];
+        s.input[static_cast<std::size_t>(s.written) & kMask] = x;
+        listen(s, c, x);
+        ++s.written;
+        while (synthesiseNext(s, c)) {
+        }
+        const std::size_t slot = static_cast<std::size_t>(s.written - s.latency) & kMask;
+        const float y = s.output[slot];
+        s.output[slot] = 0.f;  // ready for grains a whole ring later
+        out[i] = y + breath(s, c.breath, y);
     }
 }
 

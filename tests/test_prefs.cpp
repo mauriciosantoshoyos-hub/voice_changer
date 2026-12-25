@@ -19,6 +19,10 @@ TEST_CASE("prefs: survive being written and read") {
     p.voice.pitchHz = 98.f;
     p.seenHeadphoneHint = true;
     p.showGuide = false;
+    p.mic.gainDb = 12.f;
+    p.mic.autoLevel = false;
+    p.mic.gateDb = -50.f;
+    p.engine = VoiceEngine::Spectral;
     CHECK(parseUiPrefs(dumpUiPrefs(p)) == p);
 }
 

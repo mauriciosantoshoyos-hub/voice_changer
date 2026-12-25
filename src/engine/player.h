@@ -57,6 +57,9 @@ private:
     std::atomic<double> seekTo_{-1.0};     // a jump the main thread asked for, in seconds; -1 for none
     std::atomic<uint64_t> blocks_{0};      // blocks the audio thread has finished
     std::unique_ptr<MonoSound> current_;   // main thread
+    static_assert(std::atomic<double>::is_always_lock_free);
+    static_assert(std::atomic<uint64_t>::is_always_lock_free);
+    static_assert(std::atomic<const MonoSound*>::is_always_lock_free);
     std::vector<Retired> retired_;         // main thread
 };
 

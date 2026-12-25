@@ -84,3 +84,35 @@ TEST_CASE("engine: records without a sound card through pump()") {
     REQUIRE(valueOf(r));
     CHECK(valueOf(r)->samples.size() == s.size());
 }
+
+TEST_CASE("engine: microphone sound that can't be taken is counted, not blocked on") {
+    Recorder recorder;
+    Engine engine(recorder);
+    engine.prepare(48000.f, 256);
+    const std::vector<float> lots(40000, 0.1f);  // more than the queue holds
+    engine.pushInput(lots);
+    CHECK(engine.meters().overruns == 1);
+}
+
+TEST_CASE("engine: Listen fades in over a block instead of switching") {
+    Recorder recorder;
+    Engine engine(recorder);
+    engine.prepare(48000.f, 256);
+    ChainControl c;
+    c.bypass = true;
+    c.mic.autoLevel = false;
+    c.mic.gateDb = kGateRange.min;
+    engine.setControl(c);
+    const auto s = test::sine(200.f, 48000.f, 0.2f, 0.5f);
+    std::vector<float> stereo(512);
+    engine.pushInput(std::span<const float>(s).first(256));
+    engine.render(stereo.data(), 256);
+    engine.setMonitor(true, 1.f);
+    engine.pushInput(std::span<const float>(s).subspan(256, 256));
+    engine.render(stereo.data(), 256);
+    float start = 0.f, end = 0.f;
+    for (int i = 0; i < 8; ++i) start = std::max(start, std::fabs(stereo[static_cast<std::size_t>(2 * i)]));
+    for (int i = 192; i < 256; ++i) end = std::max(end, std::fabs(stereo[static_cast<std::size_t>(2 * i)]));
+    CHECK(start < 0.02f);  // starts from silence
+    CHECK(end > 0.3f);     // and is up by the end of the block
+}

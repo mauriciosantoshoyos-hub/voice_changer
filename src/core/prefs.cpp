@@ -38,7 +38,6 @@ VoiceSettings readVoice(const json& j) {
     v.warmthDb = readFloat(j, "warmth_db", v.warmthDb);
     v.presenceDb = readFloat(j, "presence_db", v.presenceDb);
     v.airDb = readFloat(j, "air_db", v.airDb);
-    v.gateDb = readFloat(j, "gate_db", v.gateDb);
     v.outputDb = readFloat(j, "output_db", v.outputDb);
     return clampVoice(v);
 }
@@ -46,7 +45,7 @@ VoiceSettings readVoice(const json& j) {
 json dumpVoice(const VoiceSettings& v) {
     return {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath},
             {"warmth_db", v.warmthDb},     {"presence_db", v.presenceDb},     {"air_db", v.airDb},
-            {"gate_db", v.gateDb},         {"output_db", v.outputDb}};
+            {"output_db", v.outputDb}};
 }
 
 int nearestBits(int bits) {
@@ -68,6 +67,7 @@ UiPrefs sanitizePrefs(UiPrefs p) {
     p.monitorDb = std::isfinite(p.monitorDb) ? std::clamp(p.monitorDb, -40.f, 6.f) : 0.f;
     p.recordingBits = nearestBits(p.recordingBits);
     p.voice = clampVoice(p.voice);
+    p.mic = clampMic(p.mic);
     return p;
 }
 
@@ -98,6 +98,10 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.recordingBits = readInt(j, "recording_bits", d.recordingBits);
     p.presetName = j.contains("preset") ? readText(j, "preset") : d.presetName;
     if (const auto it = j.find("voice"); it != j.end()) p.voice = readVoice(*it);
+    p.mic.gainDb = readFloat(j, "mic_gain_db", d.mic.gainDb);
+    p.mic.autoLevel = readBool(j, "auto_level", d.mic.autoLevel);
+    p.mic.gateDb = readFloat(j, "gate_db", d.mic.gateDb);
+    p.engine = readText(j, "voice_engine") == "spectral" ? VoiceEngine::Spectral : VoiceEngine::Grains;
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
     p.showGuide = readBool(j, "show_guide", d.showGuide);
     return sanitizePrefs(std::move(p));
@@ -123,6 +127,10 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"recording_bits", p.recordingBits},
                     {"preset", p.presetName},
                     {"voice", dumpVoice(p.voice)},
+                    {"mic_gain_db", p.mic.gainDb},
+                    {"auto_level", p.mic.autoLevel},
+                    {"gate_db", p.mic.gateDb},
+                    {"voice_engine", p.engine == VoiceEngine::Spectral ? "spectral" : "grains"},
                     {"seen_headphone_hint", p.seenHeadphoneHint},
                     {"show_guide", p.showGuide}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";

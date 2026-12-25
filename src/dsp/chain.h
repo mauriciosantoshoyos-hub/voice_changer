@@ -3,6 +3,7 @@
 
 #include "dsp/biquad.h"
 #include "dsp/shifter.h"
+#include "dsp/spectral.h"
 #include "dsp/voice.h"
 
 #include <span>
@@ -10,20 +11,56 @@
 
 namespace vc {
 
+/// @brief How the microphone is treated before the voice is changed. See spec: Microphone.
+struct MicSettings {
+    float gainDb = 0.f;     // Mic Gain: added to the microphone's level
+    bool autoLevel = true;  // Auto Level: bring speech to an even level by itself
+    float gateDb = -65.f;   // Gate threshold; kGateRange.min turns the Gate off
+
+    bool operator==(const MicSettings&) const = default;
+};
+
+/// @brief The allowed range of the Mic Gain, in dB.
+inline constexpr Range kMicGainRange{-12.f, 30.f, 0.f};
+/// @brief How far Auto Level may turn the microphone down and up, in dB.
+inline constexpr float kAutoLevelMinDb = -12.f;
+inline constexpr float kAutoLevelMaxDb = 24.f;
+/// @brief The level of speech that Auto Level aims for, in dB below full scale.
+inline constexpr float kAutoLevelTargetDb = -20.f;
+/// @brief The highest peak the Limiter lets through, as a factor (-1 dBFS).
+inline constexpr float kLimiterCeiling = 0.89f;
+/// @brief The level from which the microphone counts as clipping.
+inline constexpr float kClipLevel = 0.99f;
+
+/// @brief Return `m` with every field inside its range. Not-a-number becomes the field's default.
+MicSettings clampMic(MicSettings m);
+
+/// @brief Which Shifter changes the voice. See spec: Shifter.
+enum class VoiceEngine {
+    Grains,    // pitch-synchronous grains: the most natural for speech; the default
+    Spectral,  // a phase vocoder: smoother on breathy and noisy sound, a little more synthetic
+};
+
 /// @brief What the Voice Chain should do with the next block. Made by the panel, read by the audio thread.
 struct ChainControl {
     VoiceSettings voice;
+    MicSettings mic;
+    VoiceEngine engine = VoiceEngine::Grains;
     OwnVoice own;           // the starting Own Pitch, and the fixed one when `learn` is off
     bool learn = true;      // whether to keep learning the speaker's Own Pitch while they talk
     int learnReset = 0;     // a change starts learning again from own.pitchHz
-    bool bypass = false;    // pass the microphone through unchanged, to compare
+    bool bypass = false;    // Compare: the microphone after its gain, unchanged
 
     bool operator==(const ChainControl&) const = default;
 };
 
 /// @brief What the Voice Chain heard and did in the last block, for the panel.
 struct ChainReport {
-    float inputPeak = 0.f;     // 0..1+
+    float inputPeak = 0.f;     // the microphone as it came, 0..1
+    bool clipped = false;      // the microphone itself reached full scale: only its own level can fix that
+    float micPeak = 0.f;       // after Mic Gain, Auto Level and the Limiter
+    float autoGainDb = 0.f;    // what Auto Level adds now
+    float limitingDb = 0.f;    // how much the Limiter turns down now; 0 when it rests
     float outputPeak = 0.f;
     float heardPitchHz = 0.f;  // the speaker's pitch right now; 0 when not voiced
     float ownPitchHz = 0.f;    // the Own Pitch in use
@@ -36,23 +73,28 @@ struct ChainState {
     float rate = 48000.f;
     BiquadCoeffs rumble;
     BiquadState rumbleState;
-    float gateLevel = 0.f, gateSmooth = 1.f;
-    ShifterState shifter;
+    float autoGainDb = 0.f, speechLevel = 0.f;
+    float limiterPeak = 0.f;
+    float gateLevel = 0.f, gateSmooth = 1.f, gateHold = 0.f;
+    ShifterState shifter;       // runs always: it also hears the pitch
+    SpectralState spectral;     // runs only while the Spectral engine is chosen
+    std::vector<float> delay;   // makes the Spectral engine as late as the Grains one, so the latency never changes
+    std::size_t delayAt = 0;
     ShiftControl smoothed;
     bool smoothedValid = false;
     BiquadState warmth, presence, air;
-    // Pitch detection works on a copy of the input at a quarter of the rate; it needs no more.
-    int decimation = 4;
-    int decimationPhase = 0;
-    BiquadCoeffs antiAlias;
-    BiquadState antiAlias1, antiAlias2;
-    std::vector<float> pitchRing, pitchWindow, pitchScratch;
-    std::size_t pitchAt = 0;
-    int pitchFill = 0, sinceDetect = 0;
-    float heardPitch = 0.f, learnedPitch = 120.f;
+    // Knob moves glide over about 30 ms instead of jumping, which would click. Filter coefficients are
+    // worked out again only while a tone setting is still moving.
+    VoiceSettings tone;            // warmth, presence, air and level as they are now
+    bool toneValid = false;
+    BiquadCoeffs warmthCoeffs, presenceCoeffs, airCoeffs;
+    float coeffsWarmth = 1e9f, coeffsPresence = 1e9f, coeffsAir = 1e9f;  // the values the coefficients are for
+    float micGain = 1.f;           // Mic Gain as a factor, gliding
+    float bypassMix = 0.f;         // 0 changed, 1 Compare; crossfades over 10 ms
+    float learnedPitch = 120.f, voicedSeconds = 0.f;
     int learnReset = 0;
     bool learnedValid = false;
-    std::vector<float> block;  // scratch for one block
+    std::vector<float> block, shifted, spectralOut;  // scratch for one block
 };
 
 /// @brief Return a Voice Chain for sound at `rate` Hz.
@@ -61,10 +103,14 @@ ChainState makeChain(float rate);
 /// @brief Return how many samples the Voice Chain delays the sound by.
 int chainLatency(const ChainState& s);
 
+/// @brief Return how many dB Auto Level should add for speech at `levelDb`, its current setting being `currentDb`,
+/// after `seconds` more of it. It rises slowly and falls faster, so a shout is tamed at once.
+float autoLevelStep(float currentDb, float levelDb, float seconds);
+
 /// @brief Run one block of microphone sound through the Voice Chain.
 ///
-/// In order: rumble filter, Gate, pitch detection, Shifter, tone (warmth, presence, air), output level and
-/// a soft limit. See spec: Voice Chain.
+/// In order: rumble filter, Mic Gain and Auto Level, Limiter, Gate, Shifter (with pitch detection),
+/// tone (warmth, presence, air), output level and a soft limit. See spec: Voice Chain.
 /// @param s       The chain's state, changed in place.
 /// @param control What to do.
 /// @param in      Mono microphone samples, at most kMaxBlock of them.

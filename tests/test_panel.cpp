@@ -108,7 +108,7 @@ TEST_CASE("panel: the control sent to the audio thread follows the panel") {
     state.learnReset = 3;
     const ChainControl c = chainControlOf(state);
     CHECK(c.own.pitchHz == 220.f);
-    CHECK(c.own.formantScale == doctest::Approx(1.17f));
+    CHECK(c.own.formantScale == doctest::Approx(1.14f));
     CHECK_FALSE(c.learn);
     CHECK(c.bypass);
     CHECK(c.learnReset == 3);
@@ -133,7 +133,8 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
                              "Learn my pitch", "Start over", "Find a voice", "Save:", "Save as:", "Revert:", "Delete:", "Record",
                              "raw file", "changed file", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
                              "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw and Changed", "Drag the bar",
-                             "folds it away"}) {
+                             "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
+                             "pavucontrol"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);
     }

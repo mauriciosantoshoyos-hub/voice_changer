@@ -4,11 +4,10 @@
   "group": "female",
   "description": "Clear, steady and precise.",
   "pitch_hz": 195,
-  "formant_scale": 1.15,
+  "formant_scale": 1.12,
   "breath": 0.05,
   "warmth_db": 0.5,
   "presence_db": 2.5,
   "air_db": 0.5,
-  "gate_db": -55,
   "output_db": 0
 }
