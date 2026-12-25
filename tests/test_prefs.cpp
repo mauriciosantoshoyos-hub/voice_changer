@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/prefs.h"
+#include "doctest.h"
+
+using namespace vc;
+
+TEST_CASE("prefs: survive being written and read") {
+    UiPrefs p;
+    p.fontSize = 20;
+    p.dark = false;
+    p.inputDevice = "USB Mic";
+    p.voiceType = VoiceType::Higher;
+    p.learnPitch = false;
+    p.ownPitchHz = 199.f;
+    p.monitor = true;
+    p.monitorDb = -6.f;
+    p.recordingBits = 16;
+    p.presetName = "Narrator";
+    p.voice.pitchHz = 98.f;
+    p.seenHeadphoneHint = true;
+    CHECK(parseUiPrefs(dumpUiPrefs(p)) == p);
+}
+
+TEST_CASE("prefs: bad values are put in range, and junk gives defaults") {
+    UiPrefs p = parseUiPrefs(R"({"font_size": 400, "sample_rate": 12345, "buffer_size": 300, "recording_bits": 20,
+                                 "own_pitch_hz": -4, "voice": {"pitch_hz": 5}})");
+    CHECK(p.fontSize == UiPrefs::kFontMax);
+    CHECK(p.sampleRate == 48000);
+    CHECK(p.bufferSize == 512);
+    CHECK(p.recordingBits == 24);
+    CHECK(p.ownPitchHz == kPitchRange.min);
+    CHECK(p.voice.pitchHz == kPitchRange.min);
+    CHECK(parseUiPrefs("[1, 2]") == UiPrefs{});
+    CHECK(parseUiPrefs("") == UiPrefs{});
+}
+
+TEST_CASE("prefs: the font changes a point at a time, within limits") {
+    UiPrefs p;
+    CHECK(withFontChange(p, 1).fontSize == UiPrefs::kFontDefault + 1);
+    p.fontSize = UiPrefs::kFontMin;
+    CHECK(withFontChange(p, -1).fontSize == UiPrefs::kFontMin);
+}
+
+TEST_CASE("prefs: a missing own pitch starts from the voice type") {
+    CHECK(parseUiPrefs(R"({"own_voice": "higher"})").ownPitchHz == 210.f);
+}

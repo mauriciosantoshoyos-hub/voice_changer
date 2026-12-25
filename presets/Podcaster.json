@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Podcaster",
+  "group": "male",
+  "description": "Clear and forward, made to be listened to for a long time.",
+  "pitch_hz": 115,
+  "formant_scale": 0.98,
+  "breath": 0.03,
+  "warmth_db": 1.5,
+  "presence_db": 2.5,
+  "air_db": 1,
+  "gate_db": -55,
+  "output_db": 0
+}

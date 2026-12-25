@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Grandfather",
+  "group": "male",
+  "description": "Old, warm and a little frail.",
+  "pitch_hz": 102,
+  "formant_scale": 0.96,
+  "breath": 0.14,
+  "warmth_db": 0,
+  "presence_db": -2,
+  "air_db": -4,
+  "gate_db": -55,
+  "output_db": 0
+}

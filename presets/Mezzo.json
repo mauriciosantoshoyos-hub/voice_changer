@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Mezzo",
+  "group": "female",
+  "description": "Between alto and soprano: even and easy.",
+  "pitch_hz": 195,
+  "formant_scale": 1.15,
+  "breath": 0.09,
+  "warmth_db": 0,
+  "presence_db": 1,
+  "air_db": 0.5,
+  "gate_db": -55,
+  "output_db": 0
+}

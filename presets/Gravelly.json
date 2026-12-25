@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Gravelly",
+  "group": "male",
+  "description": "Rough and lived-in.",
+  "pitch_hz": 92,
+  "formant_scale": 0.93,
+  "breath": 0.18,
+  "warmth_db": 2.5,
+  "presence_db": 2,
+  "air_db": -1,
+  "gate_db": -55,
+  "output_db": 0
+}

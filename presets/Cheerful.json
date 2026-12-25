@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Cheerful",
+  "group": "female",
+  "description": "Upbeat and smiling.",
+  "pitch_hz": 240,
+  "formant_scale": 1.19,
+  "breath": 0.1,
+  "warmth_db": -1,
+  "presence_db": 2,
+  "air_db": 1.5,
+  "gate_db": -55,
+  "output_db": 0
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Baritone",
+  "group": "male",
+  "description": "A full, relaxed adult male voice.",
+  "pitch_hz": 100,
+  "formant_scale": 0.95,
+  "breath": 0.03,
+  "warmth_db": 2,
+  "presence_db": 0,
+  "air_db": -1,
+  "gate_db": -55,
+  "output_db": 0
+}

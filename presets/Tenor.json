@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Tenor",
+  "group": "male",
+  "description": "A higher, brighter male voice.",
+  "pitch_hz": 145,
+  "formant_scale": 1.0,
+  "breath": 0.05,
+  "warmth_db": 0,
+  "presence_db": 1.5,
+  "air_db": 0.5,
+  "gate_db": -55,
+  "output_db": 0
+}

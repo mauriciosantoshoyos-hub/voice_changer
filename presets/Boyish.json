@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Boyish",
+  "group": "male",
+  "description": "Light and youthful, but an adult.",
+  "pitch_hz": 140,
+  "formant_scale": 1.05,
+  "breath": 0.05,
+  "warmth_db": -1.5,
+  "presence_db": 1.5,
+  "air_db": 1,
+  "gate_db": -55,
+  "output_db": 0
+}

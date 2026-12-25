@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "gui/app.h"
+
+#include "core/files.h"
+#include "gui/widgets.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+namespace vc {
+namespace {
+
+using ui::Style;
+
+std::string format(const char* pattern, double value) {
+    char text[64];
+    std::snprintf(text, sizeof text, pattern, value);
+    return text;
+}
+
+std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+/// A text field for a std::string. Returns true when it changed.
+bool inputText(const char* id, std::string& text, float width, const char* placeholder = "") {
+    std::array<char, 256> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "%s", text.c_str());
+    ImGui::SetNextItemWidth(width);
+    if (!ImGui::InputTextWithHint(id, placeholder, buffer.data(), buffer.size())) return false;
+    text = buffer.data();
+    return true;
+}
+
+void say(PanelState& state, std::string message) {
+    state.message = std::move(message);
+    state.messageUntil = ImGui::GetTime() + 8.0;
+}
+
+// --- The knobs of the Voice Settings. See spec: Presets. ---
+
+std::string hzText(float v) { return format("%.0f Hz", v); }
+std::string dbText(float v) { return format("%+.1f dB", v); }
+
+const ui::KnobSpec kPitchKnob{"pitch", "Pitch", kPitchRange.min, kPitchRange.max, kPitchRange.fallback, true, hzText,
+                              "The usual speaking pitch of the voice to sound like. Men mostly speak between 85 and 155 Hz, "
+                              "women between 165 and 255 Hz. Your own rise and fall is kept."};
+const ui::KnobSpec kFormantKnob{"formant", "Voice size", kFormantRange.min, kFormantRange.max, kFormantRange.fallback, false,
+                                [](float v) { return format("%.2f\u00D7", v); },
+                                "The Formant Scale: how big the throat and mouth of the voice are. 1.00 is an average man, "
+                                "about 1.17 an average woman. Higher sounds smaller and younger, lower sounds bigger."};
+const ui::KnobSpec kBreathKnob{"breath", "Breath", kBreathRange.min, kBreathRange.max, kBreathRange.fallback, false,
+                               [](float v) { return format("%.0f%%", 100.0 * v); },
+                               "Breath noise that follows the voice. A little makes a voice softer and more human."};
+const ui::KnobSpec kWarmthKnob{"warmth", "Warmth", kToneRange.min, kToneRange.max, 0.f, false, dbText,
+                               "More or less body below 200 Hz."};
+const ui::KnobSpec kPresenceKnob{"presence", "Presence", kToneRange.min, kToneRange.max, 0.f, false, dbText,
+                                 "More or less clarity around 3 kHz: how forward the voice sounds."};
+const ui::KnobSpec kAirKnob{"air", "Air", kToneRange.min, kToneRange.max, 0.f, false, dbText,
+                            "More or less sparkle above 8 kHz."};
+const ui::KnobSpec kGateKnob{"gate", "Gate", kGateRange.min, kGateRange.max, kGateRange.fallback, false,
+                             [](float v) { return v <= kGateRange.min ? std::string("Off") : format("%.0f dB", v); },
+                             "Turns down sound quieter than this, such as a fan or the room, so it isn't changed into noise. "
+                             "Raise it if the background hisses; lower it if quiet words are lost."};
+const ui::KnobSpec kOutputKnob{"output", "Level", kOutputRange.min, kOutputRange.max, kOutputRange.fallback, false, dbText,
+                               "The level of the Changed Voice, for listening and for the recording."};
+
+const char* groupTitle(PresetGroup g) {
+    switch (g) {
+        case PresetGroup::Male: return "Male voices";
+        case PresetGroup::Female: return "Female voices";
+        case PresetGroup::Other: return "Other voices";
+    }
+    return "Voices";
+}
+
+// --- Parts of the panel ---
+
+void drawTopBar(PanelState& state, const Style& s) {
+    ImGui::PushFont(s.bold);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Voice Changer");
+    ImGui::PopFont();
+    const float right = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+    const float width = 21.f * s.px;
+    ImGui::SameLine(std::max(right - width, ImGui::GetCursorPosX() + s.px));
+    if (ui::button(s, "A\u2212")) state.prefs = withFontChange(state.prefs, -1);
+    ui::hint("Smaller text (Ctrl −)");
+    ImGui::SameLine();
+    if (ui::button(s, "A+")) state.prefs = withFontChange(state.prefs, 1);
+    ui::hint("Larger text (Ctrl +)");
+    ImGui::SameLine();
+    if (ui::button(s, format("%.0f", state.prefs.fontSize).c_str(), false, ImVec2(2.2f * s.px, 0))) {
+        state.prefs.fontSize = UiPrefs::kFontDefault;
+    }
+    ui::hint("Text size in points. Click to go back to the normal size (Ctrl 0).");
+    ImGui::SameLine();
+    if (ui::button(s, "Light", !state.prefs.dark)) state.prefs.dark = false;
+    ImGui::SameLine(0, 0);
+    if (ui::button(s, "Dark", state.prefs.dark)) state.prefs.dark = true;
+    ImGui::SameLine();
+    if (ui::button(s, "Settings\u2026")) {
+        state.askSettings = true;
+        state.requests.refreshDevices = true;
+    }
+}
+
+bool matches(const Preset& p, const std::string& filter) {
+    if (filter.empty()) return true;
+    const std::string f = lower(filter);
+    return lower(p.name).find(f) != std::string::npos || lower(p.description).find(f) != std::string::npos;
+}
+
+void drawPresetList(PanelState& state, const Style& s) {
+    inputText("##filter", state.filter, ImGui::GetContentRegionAvail().x, "Find a voice");
+    ImGui::BeginChild("presets", ImVec2(0, 0), ImGuiChildFlags_None);
+    for (const PresetGroup group : {PresetGroup::Male, PresetGroup::Female, PresetGroup::Other}) {
+        const auto inGroup = [&](const Preset& p) { return p.group == group && matches(p, state.filter); };
+        const auto count = std::count_if(state.presets.presets.begin(), state.presets.presets.end(), inGroup);
+        if (count == 0) continue;
+        const std::string title = std::string(groupTitle(group)) + " (" + std::to_string(count) + ")";
+        if (!ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
+        for (const Preset& p : state.presets.presets) {
+            if (!inGroup(p)) continue;
+            const bool chosen = p.name == state.prefs.presetName;
+            const std::string label = p.name + (p.origin == PresetOrigin::User ? "  \u25CF" : "");
+            if (ImGui::Selectable((label + "##" + p.name).c_str(), chosen)) state.prefs = withPreset(state.prefs, p);
+            if (chosen && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY(0.5f);
+            ui::hint(p.description + (p.origin == PresetOrigin::User ? "\n\nOne of your own presets (\u25CF)." : "") +
+                     format("\n\n%.0f Hz", p.voice.pitchHz) + format(", voice size %.2f\u00D7", p.voice.formantScale));
+        }
+    }
+    if (!state.presets.problems.empty()) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("%d preset file%s couldn't be read.", static_cast<int>(state.presets.problems.size()),
+                            state.presets.problems.size() == 1 ? "" : "s");
+        std::string list;
+        for (const Error& e : state.presets.problems) list += describe(e) + "\n";
+        ui::hint(list);
+    }
+    ImGui::EndChild();
+    (void)s;
+}
+
+void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
+    ui::beginCard(s, "own", "Your voice", CardKind::Source, 0.f);
+    UiPrefs& p = state.prefs;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("You speak");
+    ImGui::SameLine();
+    const auto choose = [&](VoiceType type) {
+        if (p.voiceType == type) return;
+        p.voiceType = type;
+        p.ownPitchHz = typicalVoice(type).pitchHz;
+        ++state.learnReset;
+    };
+    if (ui::button(s, "Lower", p.voiceType == VoiceType::Lower)) choose(VoiceType::Lower);
+    ui::hint("A typical man's voice. Starts from 120 Hz and a voice size of 1.00.");
+    ImGui::SameLine(0, 0);
+    if (ui::button(s, "Higher", p.voiceType == VoiceType::Higher)) choose(VoiceType::Higher);
+    ui::hint("A typical woman's voice. Starts from 210 Hz and a voice size of 1.17.");
+
+    ImGui::SameLine(0, 1.5f * s.px);
+    ImGui::TextUnformatted("Learn my pitch");
+    ImGui::SameLine();
+    if (ui::toggle(s, "learn", p.learnPitch)) {
+        p.learnPitch = !p.learnPitch;
+        ++state.learnReset;
+    }
+    ui::hint("While on, the app listens to how high you usually speak and works out the shift from that. "
+             "Turn it off to set your pitch by hand.");
+    ImGui::SameLine(0, 1.5f * s.px);
+    if (p.learnPitch) {
+        const float own = host.meters.ownPitchHz > 0.f ? host.meters.ownPitchHz : p.ownPitchHz;
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Your pitch: %.0f Hz", static_cast<double>(own));
+        ImGui::SameLine();
+        if (ui::button(s, "Start over")) {
+            p.ownPitchHz = typicalVoice(p.voiceType).pitchHz;
+            ++state.learnReset;
+        }
+        ui::hint("Forget what was learned, for example when someone else speaks now.");
+    } else {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Your pitch");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(9.f * s.px);
+        float hz = p.ownPitchHz;
+        if (ImGui::SliderFloat("##ownpitch", &hz, kPitchRange.min, kPitchRange.max, "%.0f Hz", ImGuiSliderFlags_Logarithmic)) {
+            p.ownPitchHz = hz;
+            ++state.learnReset;
+        }
+    }
+    if (host.meters.heardPitchHz > 0.f) {
+        ImGui::SameLine(0, 1.5f * s.px);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("hearing %.0f Hz", static_cast<double>(host.meters.heardPitchHz));
+    }
+    ui::endCard();
+}
+
+void drawTargetVoice(PanelState& state, const HostInfo& host, const Style& s) {
+    const Preset* preset = findPreset(state.presets, state.prefs.presetName);
+    const bool edited = isEdited(state.prefs.voice, preset);
+    const std::string title = (preset ? preset->name : std::string("No preset")) + (edited ? "  (edited)" : "");
+    ui::beginCard(s, "target", title.c_str(), CardKind::Filter, 0.f);
+    if (preset && !preset->description.empty()) ImGui::TextWrapped("%s", preset->description.c_str());
+
+    VoiceSettings& v = state.prefs.voice;
+    bool first = true;
+    const auto place = [&](const ui::KnobSpec& k, float& field) {
+        if (!first) ui::flow(ui::kKnobW * s.px);
+        first = false;
+        if (const auto changed = ui::knob(s, k, field)) field = *changed;
+    };
+    place(kPitchKnob, v.pitchHz);
+    place(kFormantKnob, v.formantScale);
+    place(kBreathKnob, v.breath);
+    place(kWarmthKnob, v.warmthDb);
+    place(kPresenceKnob, v.presenceDb);
+    place(kAirKnob, v.airDb);
+    place(kGateKnob, v.gateDb);
+    place(kOutputKnob, v.outputDb);
+
+    const ShiftControl shift = controlFor(v, OwnVoice{host.meters.ownPitchHz > 0.f && state.prefs.learnPitch ? host.meters.ownPitchHz : state.prefs.ownPitchHz,
+                                                      ownVoiceOf(state.prefs).formantScale});
+    ImGui::TextDisabled("From your voice: pitch %s, Formants %+.0f%%", semitoneText(shift.pitchRatio).c_str(),
+                        100.0 * (static_cast<double>(shift.formantRatio) - 1.0));
+    ui::hint("How far your voice is moved to reach this one. Shifts of more than an octave aren't possible, "
+             "and the larger the shift, the less natural it sounds.");
+
+    if (ui::button(s, "Save")) {
+        if (preset && preset->origin == PresetOrigin::User) {
+            Preset mine = *preset;
+            mine.voice = storedVoice(v);
+            const Result<std::filesystem::path> r = savePreset(userPresetDir(), mine);
+            if (const Error* e = errorOf(r)) {
+                say(state, describe(*e));
+            } else {
+                v = mine.voice;
+                say(state, "Saved \u201C" + mine.name + "\u201D");
+                state.requests.reloadPresets = true;
+            }
+        } else {
+            state.askSaveAs = true;
+        }
+    }
+    ui::hint(preset && preset->origin == PresetOrigin::User ? "Save the changes into this preset."
+                                                             : "Built-in presets stay as they are: this saves a copy of your own.");
+    ImGui::SameLine();
+    if (ui::button(s, "Save as\u2026")) state.askSaveAs = true;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!edited || !preset);
+    if (ui::button(s, "Revert") && preset) v = preset->voice;
+    ImGui::EndDisabled();
+    ui::hint("Back to the preset as it was saved.");
+    if (preset && preset->origin == PresetOrigin::User) {
+        ImGui::SameLine();
+        if (ui::litButton("Delete\u2026", true, s.theme.danger, s.theme.onDanger)) state.askDelete = true;
+    }
+    ui::endCard();
+}
+
+void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s) {
+    ui::beginCard(s, "listen", "Listen and record", CardKind::Effect, 0.f);
+    UiPrefs& p = state.prefs;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Listen");
+    ImGui::SameLine();
+    if (ui::toggle(s, "monitor", p.monitor)) {
+        p.monitor = !p.monitor;
+        if (p.monitor) p.seenHeadphoneHint = true;
+    }
+    ui::hint("Hear the Changed Voice as you speak. Use headphones: speakers would feed back into the microphone.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(8.f * s.px);
+    ImGui::SliderFloat("##monitordb", &p.monitorDb, -40.f, 6.f, "%+.0f dB");
+    ui::hint("How loud you hear yourself. It doesn't change the recording.");
+    ImGui::SameLine(0, 1.5f * s.px);
+    ImGui::TextUnformatted("Compare");
+    ImGui::SameLine();
+    if (ui::toggle(s, "bypass", state.bypass)) state.bypass = !state.bypass;
+    ui::hint("While on, you hear your own voice unchanged. Recordings still get both files.");
+    if (!p.seenHeadphoneHint) ImGui::TextDisabled("Put on headphones before you turn on Listen.");
+
+    const float meterW = std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 16.f * s.px);
+    ui::meter(s, "Mic", host.meters.inputPeak, meterW);
+    ImGui::SameLine();
+    ImGui::TextDisabled(host.meters.gateGain < 0.5f && host.meters.inputPeak > 1e-3f ? "gate closed" : "");
+    ui::meter(s, "Voice", host.meters.outputPeak, meterW);
+
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!host.hasInput || host.finishing);
+    const char* label = host.recording ? "\u25A0  Stop" : "\u25CF  Record";
+    if (ui::litButton(label, host.recording, s.theme.record, s.theme.onRecord, ImVec2(8.f * s.px, 0)))
+        state.requests.toggleRecording = true;
+    ImGui::EndDisabled();
+    ui::hint(host.hasInput ? "Record the microphone and the Changed Voice to two WAV files at once (Ctrl R)."
+                           : "There is no microphone to record from. Choose one in Settings.");
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (host.recording) {
+        ImGui::Text("%s", clockText(host.recordSeconds).c_str());
+    } else if (host.finishing) {
+        ImGui::TextUnformatted("Finishing the files\u2026");
+    } else {
+        ImGui::TextDisabled("Saves a raw and a changed file");
+    }
+    ImGui::SameLine();
+    if (ui::button(s, "Open folder")) state.requests.openFolder = host.recordingDir;
+    ui::hint(host.recordingDir);
+    ui::endCard();
+}
+
+void drawSettings(PanelState& state, const HostInfo& host, const Style& s) {
+    if (state.askSettings) ImGui::OpenPopup("Settings");
+    state.askSettings = false;
+    ImGui::SetNextWindowSize(ImVec2(30.f * s.px, 0));
+    if (!ImGui::BeginPopupModal("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    UiPrefs& p = state.prefs;
+    const auto device = [&](const char* label, const char* id, std::string& chosen, const std::vector<std::string>& names) {
+        ImGui::TextUnformatted(label);
+        ImGui::SetNextItemWidth(28.f * s.px);
+        if (ImGui::BeginCombo(id, chosen.empty() ? "The system's default" : chosen.c_str())) {
+            if (ImGui::Selectable("The system's default", chosen.empty())) chosen.clear();
+            for (const std::string& n : names)
+                if (ImGui::Selectable(n.c_str(), n == chosen)) chosen = n;
+            ImGui::EndCombo();
+        }
+    };
+    device("Microphone", "##input", p.inputDevice, host.inputs);
+    device("Headphones or speakers", "##output", p.outputDevice, host.outputs);
+    ImGui::TextDisabled("%s", host.audioStatus.c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Sample rate");
+    for (const int rate : {44100, 48000}) {
+        ImGui::SameLine();
+        if (ui::button(s, format("%.1f kHz", rate / 1000.0).c_str(), p.sampleRate == rate)) p.sampleRate = rate;
+    }
+    ImGui::TextUnformatted("Buffer");
+    for (const int size : {128, 256, 512, 1024}) {
+        ImGui::SameLine();
+        if (ui::button(s, std::to_string(size).c_str(), p.bufferSize == size)) p.bufferSize = size;
+    }
+    ui::hint("Smaller buffers answer sooner but may crackle on a busy computer.");
+    ImGui::TextDisabled("Delay from mouth to ear: about %.0f ms", static_cast<double>(host.meters.latencyMs));
+    ImGui::Separator();
+    ImGui::TextUnformatted("Recordings");
+    for (const int bits : kAllowedBits) {
+        ImGui::SameLine();
+        const char* name = bits == 16 ? "16-bit" : bits == 24 ? "24-bit" : "32-bit float";
+        if (ui::button(s, name, p.recordingBits == bits)) p.recordingBits = bits;
+    }
+    ImGui::TextUnformatted("Folder");
+    inputText("##folder", p.recordingDir, 22.f * s.px, defaultRecordingDir().c_str());
+    ImGui::SameLine();
+    if (ui::button(s, "Default")) p.recordingDir.clear();
+    ImGui::Separator();
+    if (ui::button(s, "Close") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void drawSaveAs(PanelState& state, const Style& s) {
+    if (state.askSaveAs) {
+        const Preset* preset = findPreset(state.presets, state.prefs.presetName);
+        state.saveName = uniqueName(state.presets.presets, preset ? preset->name + " (mine)" : "My voice");
+        state.saveDescription = preset ? preset->description : "";
+        state.saveGroup = preset ? preset->group : PresetGroup::Other;
+        ImGui::OpenPopup("Save as");
+    }
+    state.askSaveAs = false;
+    if (!ImGui::BeginPopupModal("Save as", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted("Name");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    inputText("##name", state.saveName, 24.f * s.px);
+    ImGui::TextUnformatted("Description");
+    inputText("##description", state.saveDescription, 24.f * s.px, "What it sounds like");
+    ImGui::TextUnformatted("List");
+    for (const PresetGroup g : {PresetGroup::Male, PresetGroup::Female, PresetGroup::Other}) {
+        ImGui::SameLine();
+        if (ui::button(s, groupTitle(g), state.saveGroup == g)) state.saveGroup = g;
+    }
+    const Preset* same = findPreset(state.presets, state.saveName);
+    if (same && same->origin == PresetOrigin::User) ImGui::TextDisabled("This replaces your preset of that name.");
+    if (same && same->origin == PresetOrigin::Factory) ImGui::TextDisabled("Yours will be shown instead of the built-in one.");
+    const bool ok = ui::button(s, "Save", true) || ImGui::IsKeyPressed(ImGuiKey_Enter);
+    ImGui::SameLine();
+    if (ui::button(s, "Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    if (ok) {
+        Preset mine{state.saveName, state.saveGroup, state.saveDescription, storedVoice(state.prefs.voice), PresetOrigin::User};
+        const Result<std::filesystem::path> r = savePreset(userPresetDir(), mine);
+        if (const Error* e = errorOf(r)) {
+            say(state, describe(*e));
+        } else {
+            state.prefs.presetName = mine.name;
+            state.prefs.voice = mine.voice;
+            state.requests.reloadPresets = true;
+            say(state, "Saved \u201C" + mine.name + "\u201D");
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndPopup();
+}
+
+void drawDelete(PanelState& state, const Style& s) {
+    if (state.askDelete) ImGui::OpenPopup("Delete preset");
+    state.askDelete = false;
+    if (!ImGui::BeginPopupModal("Delete preset", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text("Delete \u201C%s\u201D? This can't be undone.", state.prefs.presetName.c_str());
+    if (ui::litButton("Delete", true, s.theme.danger, s.theme.onDanger)) {
+        const Result<std::filesystem::path> r = deletePreset(userPresetDir(), state.prefs.presetName);
+        if (const Error* e = errorOf(r)) say(state, describe(*e));
+        else say(state, "Deleted \u201C" + state.prefs.presetName + "\u201D");
+        state.requests.reloadPresets = true;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ui::button(s, "Keep it") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void drawStatus(const PanelState& state, const HostInfo& host) {
+    if (!state.message.empty() && ImGui::GetTime() < state.messageUntil) {
+        ImGui::TextUnformatted(state.message.c_str());
+    } else {
+        ImGui::TextDisabled("%s", host.audioStatus.c_str());
+    }
+}
+
+void handleKeys(PanelState& state) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (!io.KeyCtrl || io.WantTextInput) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) state.prefs = withFontChange(state.prefs, 1);
+    if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) state.prefs = withFontChange(state.prefs, -1);
+    if (ImGui::IsKeyPressed(ImGuiKey_0)) state.prefs.fontSize = UiPrefs::kFontDefault;
+    if (ImGui::IsKeyPressed(ImGuiKey_R)) state.requests.toggleRecording = true;
+}
+
+}  // namespace
+
+const Preset* findPreset(const PresetList& list, const std::string& name) {
+    for (const Preset& p : list.presets)
+        if (p.name == name) return &p;
+    return nullptr;
+}
+
+VoiceSettings storedVoice(const VoiceSettings& voice) {
+    // The same rounding as dumpPreset(), so what is saved and what is in use compare equal.
+    const auto r = [](float x) { return std::round(x * 100.f) / 100.f; };
+    const VoiceSettings v = clampVoice(voice);
+    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.gateDb), r(v.outputDb)};
+}
+
+bool isEdited(const VoiceSettings& voice, const Preset* preset) {
+    return !preset || !(storedVoice(voice) == storedVoice(preset->voice));
+}
+
+UiPrefs withPreset(UiPrefs p, const Preset& preset) {
+    p.presetName = preset.name;
+    p.voice = preset.voice;
+    return p;
+}
+
+OwnVoice ownVoiceOf(const UiPrefs& p) { return OwnVoice{p.ownPitchHz, typicalVoice(p.voiceType).formantScale}; }
+
+ChainControl chainControlOf(const PanelState& state) {
+    ChainControl c;
+    c.voice = state.prefs.voice;
+    c.own = ownVoiceOf(state.prefs);
+    c.learn = state.prefs.learnPitch;
+    c.learnReset = state.learnReset;
+    c.bypass = state.bypass;
+    return c;
+}
+
+std::string semitoneText(float ratio) {
+    const double semitones = 12.0 * std::log2(static_cast<double>(std::max(ratio, 1e-3f)));
+    if (std::fabs(semitones) < 0.05) return "unchanged";
+    return format("%+.1f semitones", semitones);
+}
+
+std::string clockText(double seconds) {
+    const long whole = static_cast<long>(std::max(0.0, seconds));
+    char text[32];
+    std::snprintf(text, sizeof text, "%ld:%02ld", whole / 60, whole % 60);
+    return text;
+}
+
+void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, const Fonts& fonts) {
+    const Style s{theme, fonts.px, fonts.bold, fonts.small};
+    handleKeys(state);
+    const ImGuiViewport* view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(view->WorkPos);
+    ImGui::SetNextWindowSize(view->WorkSize);
+    ImGui::Begin("Voice Changer", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                     ImGuiWindowFlags_NoSavedSettings);
+    drawTopBar(state, s);
+    ImGui::Separator();
+    const float statusH = ImGui::GetFrameHeightWithSpacing();
+    const float listW = std::clamp(17.f * s.px, 12.f * s.px, ImGui::GetContentRegionAvail().x * 0.4f);
+    ImGui::BeginChild("left", ImVec2(listW, -statusH), ImGuiChildFlags_None);
+    drawPresetList(state, s);
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("right", ImVec2(0, -statusH), ImGuiChildFlags_None);
+    drawOwnVoice(state, host, s);
+    drawTargetVoice(state, host, s);
+    drawListenAndRecord(state, host, s);
+    ImGui::EndChild();
+    drawStatus(state, host);
+    drawSettings(state, host, s);
+    drawSaveAs(state, s);
+    drawDelete(state, s);
+    ImGui::End();
+}
+
+}  // namespace vc

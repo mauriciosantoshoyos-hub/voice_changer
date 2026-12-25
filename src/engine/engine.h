@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "core/ring_buffer.h"
+#include "dsp/chain.h"
+#include "tape/recorder.h"
+
+#include <atomic>
+#include <memory>
+#include <span>
+#include <vector>
+
+namespace vc {
+
+/// @brief What the panel shows about the running sound. Read from atomics, so it is never torn by much.
+struct EngineMeters {
+    float inputPeak = 0.f, outputPeak = 0.f;
+    float heardPitchHz = 0.f, ownPitchHz = 0.f;
+    float gateGain = 1.f;
+    int dropouts = 0;   // how often the microphone was late
+    float latencyMs = 0.f;
+};
+
+/// @brief The link between the microphone, the Voice Chain, the speakers and the Recorder.
+///
+/// Three threads use it: the capture callback calls pushInput(), the playback callback calls render(),
+/// and the main thread calls the rest. They only meet in lock-free queues and atomics.
+class Engine {
+public:
+    explicit Engine(Recorder& recorder) : recorder_(recorder) {}
+
+    /// @brief Make a fresh Voice Chain for `rate` Hz. Only while no callback runs.
+    /// @param blockFrames The playback buffer size, used for the latency shown.
+    void prepare(float rate, int blockFrames);
+    float sampleRate() const { return rate_; }
+    /// @brief Return how many samples the Changed Voice is late, the Shifter's share only.
+    int latencySamples() const;
+
+    // --- Main thread ---
+    /// @brief Hand the audio thread new settings. They take effect at its next block.
+    void setControl(const ChainControl& control);
+    /// @brief Hear the Changed Voice (or not), at `gain`, as a factor.
+    void setMonitor(bool on, float gain);
+    EngineMeters meters() const;
+    /// @brief Run the chain from the main thread on whatever the microphone delivered, for when there is
+    /// no sound card to ask for blocks. Recording still works then; nothing is heard.
+    void pump();
+
+    // --- Capture thread ---
+    /// @brief Take microphone samples.
+    void pushInput(std::span<const float> mono);
+
+    // --- Playback thread ---
+    /// @brief Fill `stereo` (interleaved left and right) with the next `frames` frames.
+    void render(float* stereo, int frames);
+
+private:
+    /// Run one block through the chain and the Recorder; `out` receives the Changed Voice.
+    void processBlock(std::span<const float> in, std::span<float> out);
+
+    Recorder& recorder_;
+    float rate_ = 48000.f;
+    int blockFrames_ = 512;
+    std::unique_ptr<ChainState> chain_;
+    RingBuffer<float, 1u << 15> input_;
+    RingBuffer<ChainControl, 64> controls_;
+    ChainControl control_;  // audio thread's copy
+    bool primed_ = false;   // audio thread: enough microphone sound waits to start
+    std::vector<float> in_, out_;
+
+    std::atomic<bool> monitor_{false};
+    std::atomic<float> monitorGain_{1.f};
+    std::atomic<float> inputPeak_{0.f}, outputPeak_{0.f}, heard_{0.f}, own_{0.f}, gate_{1.f};
+    std::atomic<int> dropouts_{0};
+};
+
+}  // namespace vc

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Late-Night DJ",
+  "group": "male",
+  "description": "Smooth and deep with a touch of air.",
+  "pitch_hz": 88,
+  "formant_scale": 0.92,
+  "breath": 0.06,
+  "warmth_db": 4,
+  "presence_db": 1,
+  "air_db": 1.5,
+  "gate_db": -55,
+  "output_db": 0
+}

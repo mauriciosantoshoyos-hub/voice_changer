@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Bright Woman",
+  "group": "female",
+  "description": "Sparkling and forward.",
+  "pitch_hz": 225,
+  "formant_scale": 1.18,
+  "breath": 0.08,
+  "warmth_db": -2,
+  "presence_db": 3,
+  "air_db": 2,
+  "gate_db": -55,
+  "output_db": 0
+}

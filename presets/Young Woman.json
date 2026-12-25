@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Young Woman",
+  "group": "female",
+  "description": "Early twenties: bright and quick.",
+  "pitch_hz": 220,
+  "formant_scale": 1.19,
+  "breath": 0.12,
+  "warmth_db": -1,
+  "presence_db": 1,
+  "air_db": 2,
+  "gate_db": -55,
+  "output_db": 0
+}

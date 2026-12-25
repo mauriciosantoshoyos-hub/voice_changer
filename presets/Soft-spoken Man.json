@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Soft-spoken Man",
+  "group": "male",
+  "description": "Quiet and gentle.",
+  "pitch_hz": 112,
+  "formant_scale": 0.99,
+  "breath": 0.15,
+  "warmth_db": 1,
+  "presence_db": -2,
+  "air_db": -1,
+  "gate_db": -55,
+  "output_db": -1
+}

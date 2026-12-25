@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "doctest.h"
+#include "dsp/biquad.h"
+#include "dsp/chain.h"
+#include "dsp/fft.h"
+#include "dsp/pitch.h"
+#include "dsp/shifter.h"
+#include "dsp/voice.h"
+#include "signals.h"
+
+#include <array>
+#include <cmath>
+
+using namespace vc;
+
+TEST_CASE("fft: forward then inverse gives the input back") {
+    const FftPlan plan = makeFftPlan(64);
+    std::vector<Complex> data(64);
+    for (std::size_t i = 0; i < data.size(); ++i) data[i] = Complex(std::sin(0.3f * static_cast<float>(i)), 0.1f * static_cast<float>(i % 5));
+    const std::vector<Complex> original = data;
+    fftInPlace(plan, data, false);
+    fftInPlace(plan, data, true);
+    for (std::size_t i = 0; i < data.size(); ++i) CHECK(std::abs(data[i] / 64.f - original[i]) < 1e-4f);
+}
+
+TEST_CASE("fft: a cosine lands in its bin") {
+    const FftPlan plan = makeFftPlan(256);
+    std::vector<Complex> data(256);
+    for (std::size_t i = 0; i < data.size(); ++i) data[i] = Complex(std::cos(2.f * std::numbers::pi_v<float> * 10.f * static_cast<float>(i) / 256.f), 0.f);
+    fftInPlace(plan, data, false);
+    CHECK(std::abs(data[10]) == doctest::Approx(128.f).epsilon(0.001));
+    CHECK(std::abs(data[11]) < 1e-3f);
+}
+
+TEST_CASE("biquad: shelves and bells have the gain asked for") {
+    const float rate = 48000.f;
+    CHECK(gainToDb(biquadGain(lowShelf(200.f, 6.f, rate), 30.f, rate)) == doctest::Approx(6.f).epsilon(0.05));
+    CHECK(gainToDb(biquadGain(lowShelf(200.f, 6.f, rate), 5000.f, rate)) == doctest::Approx(0.f).epsilon(0.05));
+    CHECK(gainToDb(biquadGain(highShelf(8000.f, -4.f, rate), 20000.f, rate)) == doctest::Approx(-4.f).epsilon(0.1));
+    CHECK(gainToDb(biquadGain(peak(3000.f, 5.f, 0.9f, rate), 3000.f, rate)) == doctest::Approx(5.f).epsilon(0.01));
+    CHECK(biquadGain(highPass(70.f, 0.707f, rate), 20.f, rate) < 0.1f);
+    CHECK(biquadGain(lowPass(3000.f, 0.707f, rate), 12000.f, rate) < 0.1f);
+}
+
+TEST_CASE("pitch: finds a sine and a vowel, and nothing in silence") {
+    const float rate = 12000.f;
+    std::vector<float> scratch(static_cast<std::size_t>(rate / kMinPitchHz) + 4);
+    const auto s = test::sine(147.f, rate, 0.2f);
+    const auto p = detectPitch(std::span<const float>(s).first(static_cast<std::size_t>(pitchWindow(rate))), rate, scratch);
+    REQUIRE(p);
+    CHECK(p->hz == doctest::Approx(147.f).epsilon(0.01));
+    const std::array<float, 3> formants{700.f, 1200.f, 2600.f};
+    const auto v = test::vowel(110.f, formants, rate, 0.5f);
+    CHECK(test::medianPitch(v, rate) == doctest::Approx(110.f).epsilon(0.02));
+    const std::vector<float> quiet(1000, 0.f);
+    CHECK_FALSE(detectPitch(quiet, rate, scratch));
+    CHECK_FALSE(detectPitch(std::span<const float>(s).first(10), rate, scratch));  // too short
+}
+
+TEST_CASE("pitch: the Own Pitch follows a voice slowly and ignores octave jumps") {
+    float own = 120.f;
+    for (int i = 0; i < 4000; ++i) own = followOwnPitch(own, 200.f, 0.005f, 4.f);  // twenty seconds of speech
+    CHECK(own == doctest::Approx(200.f).epsilon(0.03));
+    const float before = own;
+    own = followOwnPitch(own, 400.f, 0.005f, 4.f);
+    CHECK(own / before < std::exp2(1.f / 24.f) + 1e-4f);
+    CHECK(followOwnPitch(150.f, 0.f, 0.005f, 4.f) == 150.f);
+}
+
+TEST_CASE("voice: control follows the Target Voice and the Own Voice") {
+    VoiceSettings target;
+    target.pitchHz = 210.f;
+    target.formantScale = 1.17f;
+    const ShiftControl c = controlFor(target, typicalVoice(VoiceType::Lower));
+    CHECK(c.pitchRatio == doctest::Approx(1.75f));
+    CHECK(c.formantRatio == doctest::Approx(1.17f));
+    const ShiftControl same = controlFor(target, typicalVoice(VoiceType::Higher));
+    CHECK(same.pitchRatio == doctest::Approx(1.f));
+    CHECK(same.formantRatio == doctest::Approx(1.f));
+    target.pitchHz = 400.f;
+    CHECK(controlFor(target, OwnVoice{100.f, 1.f}).pitchRatio == doctest::Approx(2.f));  // an octave at most
+}
+
+TEST_CASE("voice: settings are clamped and NaN falls back") {
+    VoiceSettings v;
+    v.pitchHz = 9000.f;
+    v.breath = std::nanf("");
+    v.gateDb = -500.f;
+    const VoiceSettings c = clampVoice(v);
+    CHECK(c.pitchHz == kPitchRange.max);
+    CHECK(c.breath == kBreathRange.fallback);
+    CHECK(c.gateDb == kGateRange.min);
+}
+
+TEST_CASE("voice: soft clip never passes ±1 and leaves quiet sound alone") {
+    CHECK(softClip(0.5f) == 0.5f);
+    CHECK(softClip(-0.79f) == -0.79f);
+    for (float x = -20.f; x <= 20.f; x += 0.37f) CHECK(std::fabs(softClip(x)) <= 1.f);
+    CHECK(softClip(std::nanf("")) == 0.f);
+    CHECK(softClip(3.f) > softClip(1.f));
+}
+
+TEST_CASE("voice: the Gate fades quiet sound and is off at its lowest setting") {
+    CHECK(gateGain(-30.f, -50.f) == 1.f);
+    CHECK(gateGain(-60.f, -50.f) == doctest::Approx(dbToGain(-30.f)));
+    CHECK(gateGain(-120.f, kGateRange.min) == 1.f);
+}
+
+TEST_CASE("shifter: a ratio of 1 keeps the sound") {
+    const float rate = 48000.f;
+    const auto in = test::sine(220.f, rate, 1.f, 0.3f);
+    const auto out = test::shifted(in, rate, ShiftControl{});
+    const std::span<const float> middle(out.data() + 12000, 24000);
+    CHECK(test::rms(middle) == doctest::Approx(test::rms(std::span<const float>(in.data() + 12000, 24000))).epsilon(0.1));
+    CHECK(test::medianPitch(middle, rate) == doctest::Approx(220.f).epsilon(0.01));
+}
+
+TEST_CASE("shifter: pitch moves by the ratio, up and down") {
+    const float rate = 48000.f;
+    const std::array<float, 4> formants{650.f, 1100.f, 2500.f, 3500.f};
+    const auto in = test::vowel(120.f, formants, rate, 1.5f);
+    for (const float ratio : {0.75f, 1.5f, 1.75f}) {
+        ShiftControl c;
+        c.pitchRatio = ratio;
+        c.formantRatio = 1.f;
+        c.ownPitchHz = 120.f;
+        const auto out = test::shifted(in, rate, c);
+        CAPTURE(ratio);
+        CHECK(test::medianPitch(std::span<const float>(out).subspan(12000, 48000), rate) == doctest::Approx(120.f * ratio).epsilon(0.03));
+        CHECK(test::rms(out) > 0.3f * test::rms(in));
+        CHECK(test::rms(out) < 3.f * test::rms(in));
+    }
+}
+
+TEST_CASE("shifter: Formants stay put when only the pitch moves, and move when asked") {
+    // The third Formant is measured: it stands alone, so the measurement can't mix it up with a neighbor.
+    const float rate = 48000.f;
+    const std::array<float, 4> formants{700.f, 1200.f, 2600.f, 3500.f};
+    const auto in = test::vowel(120.f, formants, rate, 1.5f);
+    const float f3 = test::envelopePeak(in, rate, 2200.f, 3000.f, 120.f);
+    CHECK(f3 == doctest::Approx(2600.f).epsilon(0.03));
+
+    ShiftControl keep;
+    keep.pitchRatio = 1.6f;
+    keep.formantRatio = 1.f;
+    keep.ownPitchHz = 120.f;
+    const auto kept = test::shifted(in, rate, keep);
+    CHECK(test::envelopePeak(kept, rate, 2200.f, 3000.f, 120.f) == doctest::Approx(f3).epsilon(0.04));
+
+    ShiftControl moved = keep;
+    moved.formantRatio = 1.2f;
+    const auto out = test::shifted(in, rate, moved);
+    CHECK(test::envelopePeak(out, rate, 2800.f, 3400.f, 120.f) == doctest::Approx(f3 * 1.2f).epsilon(0.04));
+
+    ShiftControl down = keep;
+    down.pitchRatio = 0.7f;
+    down.formantRatio = 0.85f;
+    const auto low = test::shifted(in, rate, down);
+    CHECK(test::envelopePeak(low, rate, 1900.f, 2500.f, 120.f) == doctest::Approx(f3 * 0.85f).epsilon(0.04));
+}
+
+TEST_CASE("shifter: silence stays silent and breath adds noise only along a voice") {
+    const float rate = 48000.f;
+    ShiftControl c;
+    c.breath = 1.f;
+    const std::vector<float> quiet(48000, 0.f);
+    CHECK(test::rms(test::shifted(quiet, rate, c)) == 0.f);
+}
+
+TEST_CASE("chain: runs blocks of any size, reports levels and pitch") {
+    const float rate = 48000.f;
+    ChainState s = makeChain(rate);
+    ChainControl c;
+    c.voice.pitchHz = 200.f;
+    c.own = OwnVoice{120.f, 1.f};
+    c.learn = false;
+    const std::array<float, 3> formants{700.f, 1200.f, 2600.f};
+    const auto in = test::vowel(120.f, formants, rate, 1.f);
+    std::vector<float> out(in.size());
+    ChainReport r;
+    for (std::size_t at = 0, len = 1; at < in.size(); at += len, len = len % 700 + 37) {
+        len = std::min(len, in.size() - at);
+        r = runChain(s, c, std::span<const float>(in.data() + at, len), std::span<float>(out.data() + at, len));
+    }
+    CHECK(r.heardPitchHz == doctest::Approx(120.f).epsilon(0.03));
+    CHECK(r.ownPitchHz == doctest::Approx(120.f).epsilon(0.002));
+    for (const float x : out) CHECK(std::fabs(x) <= 1.f);
+    CHECK(test::medianPitch(std::span<const float>(out).subspan(12000), rate) == doctest::Approx(200.f).epsilon(0.03));
+}
+
+TEST_CASE("chain: learns the Own Pitch while learning is on") {
+    const float rate = 48000.f;
+    ChainState s = makeChain(rate);
+    ChainControl c;
+    c.own = OwnVoice{120.f, 1.f};
+    c.learn = true;
+    const std::array<float, 3> formants{700.f, 1200.f, 2600.f};
+    const auto in = test::vowel(180.f, formants, rate, 8.f);
+    std::vector<float> out(512);
+    ChainReport r;
+    for (std::size_t at = 0; at + 512 <= in.size(); at += 512)
+        r = runChain(s, c, std::span<const float>(in.data() + at, 512), out);
+    CHECK(r.ownPitchHz == doctest::Approx(180.f).epsilon(0.08));
+    c.learnReset = 1;
+    r = runChain(s, c, std::span<const float>(in.data(), 512), out);
+    CHECK(r.ownPitchHz == doctest::Approx(120.f).epsilon(0.002));
+}
+
+TEST_CASE("chain: bypass passes the microphone through") {
+    ChainState s = makeChain(48000.f);
+    ChainControl c;
+    c.bypass = true;
+    const auto in = test::sine(300.f, 48000.f, 0.05f, 0.4f);
+    std::vector<float> out(in.size());
+    runChain(s, c, in, out);
+    CHECK(out == in);
+}

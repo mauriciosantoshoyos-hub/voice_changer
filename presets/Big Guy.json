@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Big Guy",
+  "group": "male",
+  "description": "A tall, broad man with a big chest.",
+  "pitch_hz": 90,
+  "formant_scale": 0.88,
+  "breath": 0.03,
+  "warmth_db": 4,
+  "presence_db": 0,
+  "air_db": -2,
+  "gate_db": -55,
+  "output_db": 0
+}

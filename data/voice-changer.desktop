@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Changer
+Comment=Change your voice live and record it
+Exec=voice-changer
+Icon=audio-input-microphone
+Terminal=false
+Categories=AudioVideo;Audio;

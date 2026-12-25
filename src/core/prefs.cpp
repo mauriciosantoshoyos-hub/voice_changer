@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/prefs.h"
+
+#include "core/files.h"
+#include "nlohmann/json.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace vc {
+namespace {
+using json = nlohmann::json;
+
+int readInt(const json& j, const char* key, int fallback) {
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_number()) return fallback;
+    return static_cast<int>(std::clamp(it->get<double>(), -1.0e6, 1.0e6));
+}
+float readFloat(const json& j, const char* key, float fallback) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_number() ? it->get<float>() : fallback;
+}
+bool readBool(const json& j, const char* key, bool fallback) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_boolean() ? it->get<bool>() : fallback;
+}
+std::string readText(const json& j, const char* key) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
+VoiceSettings readVoice(const json& j) {
+    VoiceSettings v;
+    if (!j.is_object()) return v;
+    v.pitchHz = readFloat(j, "pitch_hz", v.pitchHz);
+    v.formantScale = readFloat(j, "formant_scale", v.formantScale);
+    v.breath = readFloat(j, "breath", v.breath);
+    v.warmthDb = readFloat(j, "warmth_db", v.warmthDb);
+    v.presenceDb = readFloat(j, "presence_db", v.presenceDb);
+    v.airDb = readFloat(j, "air_db", v.airDb);
+    v.gateDb = readFloat(j, "gate_db", v.gateDb);
+    v.outputDb = readFloat(j, "output_db", v.outputDb);
+    return clampVoice(v);
+}
+
+json dumpVoice(const VoiceSettings& v) {
+    return {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath},
+            {"warmth_db", v.warmthDb},     {"presence_db", v.presenceDb},     {"air_db", v.airDb},
+            {"gate_db", v.gateDb},         {"output_db", v.outputDb}};
+}
+
+int nearestBits(int bits) {
+    if (bits <= 16) return 16;
+    return bits <= 24 ? 24 : 32;
+}
+
+}  // namespace
+
+UiPrefs sanitizePrefs(UiPrefs p) {
+    p.fontSize = std::clamp(p.fontSize, UiPrefs::kFontMin, UiPrefs::kFontMax);
+    p.windowWidth = std::clamp(p.windowWidth, 640, 16384);
+    p.windowHeight = std::clamp(p.windowHeight, 480, 16384);
+    if (p.sampleRate != 44100 && p.sampleRate != 48000) p.sampleRate = 48000;
+    int buffer = 64;
+    while (buffer < p.bufferSize && buffer < 2048) buffer *= 2;
+    p.bufferSize = buffer;
+    p.ownPitchHz = std::isfinite(p.ownPitchHz) ? std::clamp(p.ownPitchHz, kPitchRange.min, kPitchRange.max) : 120.f;
+    p.monitorDb = std::isfinite(p.monitorDb) ? std::clamp(p.monitorDb, -40.f, 6.f) : 0.f;
+    p.recordingBits = nearestBits(p.recordingBits);
+    p.voice = clampVoice(p.voice);
+    return p;
+}
+
+UiPrefs withFontChange(UiPrefs p, int delta) {
+    p.fontSize += delta;
+    return sanitizePrefs(std::move(p));
+}
+
+UiPrefs parseUiPrefs(const std::string& jsonText) {
+    const json j = json::parse(jsonText, nullptr, false);
+    if (!j.is_object()) return {};
+    const UiPrefs d;
+    UiPrefs p;
+    p.fontSize = readInt(j, "font_size", d.fontSize);
+    p.dark = readText(j, "theme") != "light";
+    p.windowWidth = readInt(j, "window_width", d.windowWidth);
+    p.windowHeight = readInt(j, "window_height", d.windowHeight);
+    p.inputDevice = readText(j, "input_device");
+    p.outputDevice = readText(j, "output_device");
+    p.sampleRate = readInt(j, "sample_rate", d.sampleRate);
+    p.bufferSize = readInt(j, "buffer_size", d.bufferSize);
+    p.voiceType = readText(j, "own_voice") == "higher" ? VoiceType::Higher : VoiceType::Lower;
+    p.learnPitch = readBool(j, "learn_pitch", d.learnPitch);
+    p.ownPitchHz = readFloat(j, "own_pitch_hz", typicalVoice(p.voiceType).pitchHz);
+    p.monitor = readBool(j, "monitor", d.monitor);
+    p.monitorDb = readFloat(j, "monitor_db", d.monitorDb);
+    p.recordingDir = readText(j, "recording_dir");
+    p.recordingBits = readInt(j, "recording_bits", d.recordingBits);
+    p.presetName = readText(j, "preset");
+    if (const auto it = j.find("voice"); it != j.end()) p.voice = readVoice(*it);
+    p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
+    return sanitizePrefs(std::move(p));
+}
+
+std::string dumpUiPrefs(const UiPrefs& prefs) {
+    const UiPrefs p = sanitizePrefs(prefs);
+    const json j = {{"version", 1},
+                    {"font_size", p.fontSize},
+                    {"theme", p.dark ? "dark" : "light"},
+                    {"window_width", p.windowWidth},
+                    {"window_height", p.windowHeight},
+                    {"input_device", p.inputDevice},
+                    {"output_device", p.outputDevice},
+                    {"sample_rate", p.sampleRate},
+                    {"buffer_size", p.bufferSize},
+                    {"own_voice", p.voiceType == VoiceType::Higher ? "higher" : "lower"},
+                    {"learn_pitch", p.learnPitch},
+                    {"own_pitch_hz", p.ownPitchHz},
+                    {"monitor", p.monitor},
+                    {"monitor_db", p.monitorDb},
+                    {"recording_dir", p.recordingDir},
+                    {"recording_bits", p.recordingBits},
+                    {"preset", p.presetName},
+                    {"voice", dumpVoice(p.voice)},
+                    {"seen_headphone_hint", p.seenHeadphoneHint}};
+    return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
+}
+
+std::filesystem::path uiPrefsPath() { return configDir() / "ui.json"; }
+
+UiPrefs loadUiPrefs() {
+    const auto text = readTextFile(uiPrefsPath());
+    return text ? parseUiPrefs(*text) : UiPrefs{};
+}
+
+bool saveUiPrefs(const UiPrefs& prefs) { return writeTextFile(uiPrefsPath(), dumpUiPrefs(prefs)); }
+
+}  // namespace vc

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Teen Boy",
+  "group": "male",
+  "description": "A boy of about fifteen.",
+  "pitch_hz": 150,
+  "formant_scale": 1.07,
+  "breath": 0.06,
+  "warmth_db": -2,
+  "presence_db": 1,
+  "air_db": 1.5,
+  "gate_db": -55,
+  "output_db": 0
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Countertenor",
+  "group": "male",
+  "description": "A man speaking in his high register.",
+  "pitch_hz": 165,
+  "formant_scale": 1.03,
+  "breath": 0.05,
+  "warmth_db": -1,
+  "presence_db": 1,
+  "air_db": 1,
+  "gate_db": -55,
+  "output_db": 0
+}

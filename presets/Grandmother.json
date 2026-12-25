@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Grandmother",
+  "group": "female",
+  "description": "Kind, slow and a little frail.",
+  "pitch_hz": 180,
+  "formant_scale": 1.12,
+  "breath": 0.18,
+  "warmth_db": 0,
+  "presence_db": -2,
+  "air_db": -3.5,
+  "gate_db": -55,
+  "output_db": 0
+}

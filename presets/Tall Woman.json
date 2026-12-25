@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Tall Woman",
+  "group": "female",
+  "description": "A tall woman with a fuller, lower voice.",
+  "pitch_hz": 180,
+  "formant_scale": 1.1,
+  "breath": 0.08,
+  "warmth_db": 1,
+  "presence_db": 1,
+  "air_db": 0,
+  "gate_db": -55,
+  "output_db": 0
+}

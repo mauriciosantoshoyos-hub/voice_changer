@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Everyday Man",
+  "group": "male",
+  "description": "An average adult man. A good place to start.",
+  "pitch_hz": 118,
+  "formant_scale": 1.0,
+  "breath": 0.04,
+  "warmth_db": 0,
+  "presence_db": 0,
+  "air_db": 0,
+  "gate_db": -55,
+  "output_db": 0
+}
