@@ -23,7 +23,7 @@ std::vector<GuideSection> guideSections() {
          {"The box at the top chooses where the sound comes from and goes to.",
           "- In: the microphone, or the sound interface it is plugged into. Out: your headphones or speakers.",
           "- Buffer: how much sound is handled at a time. Smaller answers sooner but may crackle on a busy "
-          "computer. 256 is a good start.",
+          "computer, and very small ones make every program's sound work harder. 512 is a good start.",
           "- Rate: the sample rate both devices run at, and the recordings are saved at. 48 kHz is usual.",
           "- The grey line shows the delay from your mouth to your ears, and the dropouts: \"late\" means the "
           "microphone's sound came late, so Listen paused for a moment (recordings keep everything); \"lost\" means "

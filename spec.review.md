@@ -62,3 +62,9 @@
 - **Why:** M asked for "common voice track filters, like compressor, gain" on the recording, and asked why the raw recording was faint while the meter looked fine. The meter showed the sound after Mic Gain and Auto Level; the file was saved before them. M's microphone arrives at about -50 dBFS.
 - **Decided:** one file per recording, after the filters (no untouched copy); defaults on and gentle; Gate before the compressor.
 - **v0.8, later the same day:** the Input Filters' sliders became knobs, grouped per stage under each switch, at M's ask ("make the voice filters knobs... so much easier to read").
+
+## v0.8 → v0.9 (2026-12-25)
+
+- **Changed:** the panel sleeps between frames (60 fps for a second after input, 30 fps otherwise, 5 fps while hidden) instead of relying on vsync; the buffer default is 512 (from 256), and old settings files with 256 move to 512; ui.json version 2.
+- **Why:** M's mouse, keyboard and other programs' sound lagged while the app ran, and only then. Measured under a virtual X screen with no vsync, v0.8's drawing loop kept about three of four cores busy; v0.9 uses under one there, nearly all of it software rendering. The voice processing itself uses 3 to 5% of one core.
+- **Decided:** keep vsync on as well, to avoid tearing; note in Sound devices that a Bluetooth headset mic can disturb a Bluetooth keyboard.

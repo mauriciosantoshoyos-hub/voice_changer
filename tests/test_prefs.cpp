@@ -63,3 +63,13 @@ TEST_CASE("prefs: a missing preset name means the default one, an empty one mean
     CHECK(parseUiPrefs("{}").presetName == "Everyday Man");
     CHECK(parseUiPrefs(R"({"preset": ""})").presetName.empty());
 }
+
+TEST_CASE("prefs: the old 256-sample default moves to 512, and a chosen size stays") {
+    CHECK(UiPrefs{}.bufferSize == 512);
+    CHECK(parseUiPrefs(R"({"version": 1, "buffer_size": 256})").bufferSize == 512);
+    CHECK(parseUiPrefs(R"({"version": 1, "buffer_size": 1024})").bufferSize == 1024);
+    CHECK(parseUiPrefs(R"({"version": 2, "buffer_size": 256})").bufferSize == 256);
+    UiPrefs p;
+    p.bufferSize = 256;
+    CHECK(parseUiPrefs(dumpUiPrefs(p)).bufferSize == 256);
+}

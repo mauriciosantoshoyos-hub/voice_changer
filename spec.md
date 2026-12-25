@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.8
+# Voice Changer: Spec v0.9
 
 ## 1. Goal
 
@@ -175,6 +175,9 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 ### 5.9 Sound devices
 
 - **Sound devices box,** at the top of the controls, always visible: *In* (the microphone or sound interface) and *Out* (headphones or speakers), each "System default" or a named device; the buffer (128 to 1024, which sets the delay and the safety margin); the sample rate (44.1 or 48 kHz); and a line with the delay from mouth to ear, the dropouts (late and lost) and the Cushion. All are remembered. (The first versions hid these in Settings; M asked for them in the main window.) Settings keeps the Voice Engine and the Recording format and folder.
+- **Buffer default 512** (about 11 ms at 48 kHz; it was 256). PipeWire and PulseAudio run the whole sound system at the smallest buffer any program asks for, so a tiny one makes every program's sound work more often and can make other programs stutter. A settings file from before v0.9 that still has the old default 256 moves to 512; a size chosen later is kept.
+- **Devices are listed** only when the system says one came or went, and when Settings opens, never every frame.
+- **Bluetooth:** a Bluetooth headset's microphone (its HFP or "headset" mode) shares the radio with a Bluetooth keyboard or mouse, and can make them stutter whatever app uses it.
 - A chosen device that isn't there falls back to the default. A device that is unplugged makes the app open again what is there; one that appears is used when nothing was open.
 - **No microphone:** Record is disabled and says why; the status line names the problem.
 - **No output:** listening is impossible, recording still works.
@@ -184,13 +187,14 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 
 ### 5.10 Panel
 
-- Left: the Preset list, grouped *Male voices*, *Female voices*, *Other voices*, with a search field. User Presets carry a dot.
+- Left: the Preset list, in its six Groups and *Other voices*, with a search field. User Presets carry a dot.
 - Middle, top to bottom: *Sound devices*, *Microphone*, *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
 - Right: the Guide (5.11). A status line at the bottom.
 - Knobs work as in Synthia: drag, Shift for fine steps, double-click for the default, right-click to type a value. Every knob explains itself in its tooltip.
 - **Text size:** A− and A+ change it a point at a time (8 to 32), the number goes back to 16. Ctrl −, Ctrl + and Ctrl 0 do the same.
 - **Light and Dark** themes, chosen explicitly. Both, and the text size, are remembered.
 - **DPI:** the window and the text follow the desktop's Xft.dpi, or `VC_SCALE`.
+- **Frame rate:** the panel is drawn 60 times a second for a second after any mouse, key or window event, 30 times a second otherwise (enough for meters), and 5 times a second while the window can't be seen. Between frames it sleeps until the next frame is due or an event comes. It never relies on vsync alone: on i3, a window on another workspace isn't shown and its buffer swaps return at once, so a loop paced by vsync spins. (M noticed a laggy mouse, keyboard and other programs' sound while v0.8 ran: measured under a virtual X screen, v0.8 kept three of four cores busy drawing; with this pacing it uses under one, nearly all of it the software renderer of that test screen.)
 - **First launch:** Everyday Man is chosen with its own Voice Settings, Listen is off, the Guide is shown, the window has the same apparent size on any display.
 
 ### 5.11 Guide
@@ -307,7 +311,7 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded). Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (2), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded). Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female`, `male_monster`, `female_monster`, `male_robot`, `female_robot` or `other`), `description`, and the fields in 5.5. Effect fields at 0 are left out of the file. Numbers are stored with two decimals.
 
@@ -344,7 +348,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **0.1.2:** Playback, and the Guide folding to a strip.
 - **0.1.3:** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
 - **0.7:** Effects and the four monster and robot Groups.
-- **0.8 (this):** the Input Filters, the In and Recorded meters, and the Raw Recording saved after the Microphone stage.
+- **0.9 (this):** the panel paced so it never spins, and a 512-sample buffer by default.
+- **0.8:** the Input Filters, the In and Recorded meters, and the Raw Recording saved after the Microphone stage.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
 ## 10. Parked

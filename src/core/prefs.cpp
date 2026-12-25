@@ -95,6 +95,9 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.outputDevice = readText(j, "output_device");
     p.sampleRate = readInt(j, "sample_rate", d.sampleRate);
     p.bufferSize = readInt(j, "buffer_size", d.bufferSize);
+    // Files before version 2 had 256 as the default, which made the whole sound system run fast; move
+    // them to the new default. A size chosen since then is kept.
+    if (readInt(j, "version", 1) < 2 && p.bufferSize == 256) p.bufferSize = d.bufferSize;
     p.voiceType = readText(j, "own_voice") == "higher" ? VoiceType::Higher : VoiceType::Lower;
     p.learnPitch = readBool(j, "learn_pitch", d.learnPitch);
     p.ownPitchHz = readFloat(j, "own_pitch_hz", typicalVoice(p.voiceType).pitchHz);
@@ -124,7 +127,7 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
     json filters = json::object();
     for (const FilterNumber& n : kFilterNumbers) filters[n.key] = p.mic.filters.*n.member;
     for (const FilterSwitch& s : kFilterSwitches) filters[s.key] = p.mic.filters.*s.member;
-    const json j = {{"version", 1},
+    const json j = {{"version", 2},
                     {"font_size", p.fontSize},
                     {"theme", p.dark ? "dark" : "light"},
                     {"window_width", p.windowWidth},

@@ -2,6 +2,7 @@
 // The program: a window, the sound card and the Recorder around the Engine and the panel.
 #include "analysis/meter_cache.h"
 #include "core/files.h"
+#include "core/pacing.h"
 #include "core/prefs.h"
 #include "engine/engine.h"
 #include "gui/app.h"
@@ -256,9 +257,21 @@ int run(const std::string& presetName) {
     ChainControl sent{};
     bool sentAny = false;
     double changedAt = 0.0;
+    Uint64 lastInput = SDL_GetTicks64(), frameStart = SDL_GetTicks64();
+    int waitMs = 0;
     for (bool running = true; running;) {
         bool reopen = false;
-        for (SDL_Event ev; SDL_PollEvent(&ev);) {
+        // Sleep until the next frame is due or the user does something: never spin, whatever vsync does
+        // (spec: Panel, frame rate).
+        SDL_Event first;
+        const bool woke = SDL_WaitEventTimeout(&first, waitMs) == 1;
+        frameStart = SDL_GetTicks64();
+        bool have = woke;
+        for (SDL_Event ev = first; have; have = SDL_PollEvent(&ev) == 1) {
+            if (ev.type == SDL_MOUSEMOTION || ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP ||
+                ev.type == SDL_MOUSEWHEEL || ev.type == SDL_KEYDOWN || ev.type == SDL_KEYUP || ev.type == SDL_TEXTINPUT ||
+                ev.type == SDL_WINDOWEVENT)
+                lastInput = frameStart;
             ImGui_ImplSDL2_ProcessEvent(&ev);
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_AUDIODEVICEADDED || ev.type == SDL_AUDIODEVICEREMOVED) panel.requests.refreshDevices = true;
@@ -366,7 +379,9 @@ int run(const std::string& presetName) {
         const Uint32 flags = SDL_GetWindowFlags(window.get());
         if (!(flags & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)))
             SDL_GetWindowSize(window.get(), &panel.prefs.windowWidth, &panel.prefs.windowHeight);
-        if (flags & SDL_WINDOW_MINIMIZED) SDL_Delay(50);  // hidden windows don't wait for the display
+        const bool visible = (flags & SDL_WINDOW_SHOWN) && !(flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
+        const double spent = static_cast<double>(SDL_GetTicks64() - frameStart) / 1000.0;
+        waitMs = frameWaitMs(frameInterval(static_cast<double>(frameStart - lastInput) / 1000.0, visible), spent);
         // Save half a second after the last change, so dragging a knob doesn't write a file per frame.
         const double time = ImGui::GetTime();
         if (!(panel.prefs == applied)) changedAt = time;

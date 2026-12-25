@@ -26,6 +26,7 @@ add_library(vc_core STATIC
   src/analysis/meter_cache.cpp
   src/analysis/voice_meter.cpp
   src/core/files.cpp
+  src/core/pacing.cpp
   src/dsp/biquad.cpp
   src/dsp/chain.cpp
   src/dsp/effects.cpp
@@ -78,6 +79,7 @@ add_executable(vc_tests
   tests/test_dsp.cpp
   tests/test_effects.cpp
   tests/test_input.cpp
+  tests/test_pacing.cpp
   tests/test_engine.cpp
   tests/test_files.cpp
   tests/test_meter.cpp

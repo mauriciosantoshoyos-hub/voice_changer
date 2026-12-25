@@ -23,7 +23,9 @@ struct UiPrefs {
     std::string inputDevice;   // empty: the system's default microphone
     std::string outputDevice;  // empty: the system's default output
     int sampleRate = 48000;
-    int bufferSize = 256;
+    // 512 samples (about 11 ms): small buffers make PipeWire or PulseAudio run every program's sound that
+    // often, which costs them all CPU and can make other programs stutter (spec: Sound devices).
+    int bufferSize = 512;
     VoiceType voiceType = VoiceType::Lower;
     bool learnPitch = true;
     float ownPitchHz = 120.f;     // the learned Own Pitch, kept for the next start
