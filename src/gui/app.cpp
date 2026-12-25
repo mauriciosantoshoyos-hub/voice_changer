@@ -80,10 +80,41 @@ const ui::KnobSpec kGateKnob{"gate", "Gate", kGateRange.min, kGateRange.max, kGa
 const ui::KnobSpec kOutputKnob{"output", "Level", kOutputRange.min, kOutputRange.max, kOutputRange.fallback, false, dbText,
                                "The level of the Changed Voice, for listening and for the recording."};
 
+std::string percentText(float v) { return format("%.0f%%", 100.0 * v); }
+std::string hzOrOff(float v) { return v <= 0.f ? std::string("Off") : format("%.0f Hz", v); }
+
+// The Effects, for robot and monster voices. See spec: Effects.
+const ui::KnobSpec kRobotKnob{"robot", "Robot", 0.f, 1.f, 0.f, false, percentText,
+                              "Holds the pitch at the Target Pitch instead of following your melody: at 100% a flat, "
+                              "machine-like voice."};
+const ui::KnobSpec kVocoderKnob{"vocoder", "Vocoder", 0.f, 1.f, 0.f, false, percentText,
+                                "Replaces the voice with a buzz at the Target Pitch, shaped by your words: the classic "
+                                "robot."};
+const ui::KnobSpec kRingHzKnob{"ringhz", "Ring Hz", 0.f, 2000.f, 0.f, false, hzOrOff,
+                               "The ring modulator's tone. Low values wobble, high values sound metallic and alien."};
+const ui::KnobSpec kRingMixKnob{"ringmix", "Ring", 0.f, 1.f, 0.f, false, percentText, "How much ring modulation is heard."};
+const ui::KnobSpec kMetalHzKnob{"metalhz", "Metal Hz", 0.f, 2000.f, 0.f, false, hzOrOff,
+                                "The note a metallic resonance rings at, as if the voice came through a pipe or a can."};
+const ui::KnobSpec kMetalKnob{"metal", "Metal", 0.f, 1.f, 0.f, false, percentText, "How strongly the metal rings."};
+const ui::KnobSpec kCrushBitsKnob{"bits", "Bits", 0.f, 16.f, 0.f, false,
+                                  [](float v) { return v < 1.f ? std::string("Off") : format("%.0f bits", std::max(2.0, std::round(static_cast<double>(v)))); },
+                                  "Fewer bits make a grainy, old-computer sound."};
+const ui::KnobSpec kCrushRateKnob{"crush", "Crush", 0.f, 24000.f, 0.f, false, hzOrOff,
+                                  "A lower sample rate makes a harsh, buzzy, lo-fi sound."};
+const ui::KnobSpec kGrowlKnob{"growl", "Growl", 0.f, 1.f, 0.f, false, percentText,
+                              "A throaty rumble an octave down, with a rattling flutter: a beast."};
+const ui::KnobSpec kDriveKnob{"drive", "Drive", 0.f, 1.f, 0.f, false, percentText, "Distortion: from a rough edge to a snarl."};
+const ui::KnobSpec kReverbKnob{"reverb", "Reverb", 0.f, 1.f, 0.f, false, percentText,
+                               "Space around the voice, from a small room to a cave."};
+
 const char* groupTitle(PresetGroup g) {
     switch (g) {
         case PresetGroup::Male: return "Male voices";
         case PresetGroup::Female: return "Female voices";
+        case PresetGroup::MaleMonster: return "Male monsters";
+        case PresetGroup::FemaleMonster: return "Female monsters";
+        case PresetGroup::MaleRobot: return "Male robots";
+        case PresetGroup::FemaleRobot: return "Female robots";
         case PresetGroup::Other: return "Other voices";
     }
     return "Voices";
@@ -133,7 +164,7 @@ bool matches(const Preset& p, const std::string& filter) {
 void drawPresetList(PanelState& state, const Style& s) {
     inputText("##filter", state.filter, ImGui::GetContentRegionAvail().x, "Find a voice");
     ImGui::BeginChild("presets", ImVec2(0, 0), ImGuiChildFlags_None);
-    for (const PresetGroup group : {PresetGroup::Male, PresetGroup::Female, PresetGroup::Other}) {
+    for (const PresetGroup group : kAllGroups) {
         const auto inGroup = [&](const Preset& p) { return p.group == group && matches(p, state.filter); };
         const auto count = std::count_if(state.presets.presets.begin(), state.presets.presets.end(), inGroup);
         if (count == 0) continue;
@@ -360,6 +391,21 @@ void drawTargetVoice(PanelState& state, const HostInfo& host, const Style& s) {
     place(kPresenceKnob, v.presenceDb);
     place(kAirKnob, v.airDb);
     place(kOutputKnob, v.outputDb);
+    ImGui::SetNextItemOpen(anyEffect(v.fx), ImGuiCond_Appearing);
+    if (ImGui::CollapsingHeader("Effects: robot and monster")) {
+        first = true;
+        place(kRobotKnob, v.fx.robot);
+        place(kVocoderKnob, v.fx.vocoder);
+        place(kRingHzKnob, v.fx.ringHz);
+        place(kRingMixKnob, v.fx.ringMix);
+        place(kMetalHzKnob, v.fx.metalHz);
+        place(kMetalKnob, v.fx.metal);
+        place(kCrushBitsKnob, v.fx.crushBits);
+        place(kCrushRateKnob, v.fx.crushRateHz);
+        place(kGrowlKnob, v.fx.growl);
+        place(kDriveKnob, v.fx.drive);
+        place(kReverbKnob, v.fx.reverb);
+    }
 
     const ShiftControl shift = controlFor(v, OwnVoice{host.meters.ownPitchHz > 0.f && state.prefs.learnPitch ? host.meters.ownPitchHz : state.prefs.ownPitchHz,
                                                       ownVoiceOf(state.prefs).formantScale});
@@ -711,10 +757,14 @@ void drawSaveAs(PanelState& state, const Style& s) {
     inputText("##name", state.saveName, 24.f * s.px);
     ImGui::TextUnformatted("Description");
     inputText("##description", state.saveDescription, 24.f * s.px, "What it sounds like");
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("List");
-    for (const PresetGroup g : {PresetGroup::Male, PresetGroup::Female, PresetGroup::Other}) {
-        ImGui::SameLine();
-        if (ui::button(s, groupTitle(g), state.saveGroup == g)) state.saveGroup = g;
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(12.f * s.px);
+    if (ImGui::BeginCombo("##group", groupTitle(state.saveGroup))) {
+        for (const PresetGroup g : kAllGroups)
+            if (ImGui::Selectable(groupTitle(g), state.saveGroup == g)) state.saveGroup = g;
+        ImGui::EndCombo();
     }
     const Preset* same = findPreset(state.presets, state.saveName);
     if (same && same->origin == PresetOrigin::User) ImGui::TextDisabled("This replaces your preset of that name.");
@@ -882,7 +932,9 @@ VoiceSettings storedVoice(const VoiceSettings& voice) {
     // The same rounding as dumpPreset(), so what is saved and what is in use compare equal.
     const auto r = [](float x) { return std::round(x * 100.f) / 100.f; };
     const VoiceSettings v = clampVoice(voice);
-    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.tremor), r(v.rasp), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.outputDb)};
+    VoiceSettings out{r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.tremor), r(v.rasp), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.outputDb), {}};
+    for (const EffectField& f : kEffectFields) out.fx.*f.member = r(v.fx.*f.member);
+    return out;
 }
 
 bool isEdited(const VoiceSettings& voice, const Preset* preset) {

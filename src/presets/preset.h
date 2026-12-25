@@ -11,7 +11,12 @@
 namespace vc {
 
 /// @brief Which list a Preset is shown in.
-enum class PresetGroup { Male, Female, Other };
+enum class PresetGroup { Male, Female, MaleMonster, FemaleMonster, MaleRobot, FemaleRobot, Other };
+
+/// @brief Every group, in the order the Preset list shows them.
+inline constexpr PresetGroup kAllGroups[] = {PresetGroup::Male,       PresetGroup::Female,      PresetGroup::MaleMonster,
+                                             PresetGroup::FemaleMonster, PresetGroup::MaleRobot, PresetGroup::FemaleRobot,
+                                             PresetGroup::Other};
 
 /// @brief Where a Preset came from: shipped with the app (read-only) or saved by the user.
 enum class PresetOrigin { Factory, User };
@@ -27,7 +32,8 @@ struct Preset {
     bool operator==(const Preset&) const = default;
 };
 
-/// @brief Return the word a Preset file uses for `group`: "male", "female" or "other".
+/// @brief Return the word a Preset file uses for `group`: "male", "female", "male_monster", "female_monster",
+/// "male_robot", "female_robot" or "other".
 std::string groupName(PresetGroup group);
 
 /// @brief Read a Preset from the text of a Preset file.

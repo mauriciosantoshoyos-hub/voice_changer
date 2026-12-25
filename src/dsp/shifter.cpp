@@ -160,10 +160,22 @@ GrainBend bendGrain(ShifterState& s, const ShiftControl& c, float spacing) {
     }
     if (c.rasp > 0.f) {
         b.spacing = 1.f + 0.04f * c.rasp * nextNoise(s.grainNoise);
-        b.level *= (1.f + 0.3f * c.rasp * nextNoise(s.grainNoise)) * (s.weakGrain ? 1.f - 0.35f * c.rasp : 1.f);
+        b.level *= 1.f + 0.3f * c.rasp * nextNoise(s.grainNoise);
+    }
+    // Every second grain softer: Rasp a little, the growl up to 80%, which is heard an octave down.
+    if (c.rasp > 0.f || c.growl > 0.f) {
+        b.level *= s.weakGrain ? 1.f - std::min(0.9f, 0.35f * c.rasp + 0.8f * c.growl) : 1.f;
         s.weakGrain = !s.weakGrain;
     }
     return b;
+}
+
+/// Return the Pitch Ratio for a grain whose source period is `period`: the usual ratio, which keeps the
+/// speaker's melody, pulled by `robot` towards the ratio that would land exactly on the Target Pitch.
+float melodyRatio(const ShifterState& s, const ShiftControl& c, float period) {
+    if (c.robot <= 0.f || c.targetHz <= 0.f || period <= 0.f) return c.pitchRatio;
+    const float flat = std::clamp(c.targetHz * period / s.rate, 0.5f, 2.f);
+    return std::exp2((1.f - c.robot) * std::log2(c.pitchRatio) + c.robot * std::log2(flat));
 }
 
 /// Lay down the next grain, if the input and the marks reach far enough. Returns false if not yet.
@@ -180,7 +192,7 @@ bool synthesiseNext(ShifterState& s, const ShiftControl& c) {
     const Mark m = std::fabs(static_cast<double>(a.at) - ts) <= std::fabs(static_cast<double>(b.at) - ts) ? a : b;
 
     const GrainBend bend = m.voiced ? bendGrain(s, c, m.period / c.pitchRatio) : GrainBend{};
-    const float ratio = m.voiced ? c.pitchRatio * bend.pitch : 1.f;  // breath and consonants keep their own pace
+    const float ratio = m.voiced ? melodyRatio(s, c, m.period) * bend.pitch : 1.f;  // breath and consonants keep their own pace
     const float f = c.formantRatio;
     const float spacing = m.period / ratio * bend.spacing;
     float sourceHalf = m.voiced ? m.period * std::clamp(f / ratio, 1.f, 1.5f) : m.period * std::max(1.f, f);
@@ -277,6 +289,8 @@ void runShifter(ShifterState& s, const ShiftControl& control, std::span<const fl
     c.breath = std::clamp(c.breath, 0.f, 1.f);
     c.tremor = std::clamp(c.tremor, 0.f, 1.f);
     c.rasp = std::clamp(c.rasp, 0.f, 1.f);
+    c.robot = std::clamp(c.robot, 0.f, 1.f);
+    c.growl = std::clamp(c.growl, 0.f, 1.f);
     for (std::size_t i = 0; i < in.size(); ++i) {
         const float x = in[i];
         s.input[static_cast<std::size_t>(s.written) & kMask] = x;

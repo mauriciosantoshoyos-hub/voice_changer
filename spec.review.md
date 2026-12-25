@@ -49,3 +49,9 @@
 - **What:** first spec, written together with the first build.
 - **Why:** the request was a live voice changer in the voice_changer repository, on Synthia's stack, with 20 male and 20 female believable presets, preset saving, recording of the raw and the changed sound, and GPL v3.
 - **Decided:** see the list "Decided here" in spec.md. The main choices are Target Pitch instead of a fixed shift, learning the speaker's pitch, a peak-locked phase vocoder with true-envelope Formant correction, and Listen off at first.
+
+## v0.6 → v0.7 (2026-12-25)
+
+- **Changed:** added Effects (5.16): vocoder, growl, drive, ring, metal, crush, robot, reverb; 80 Factory Presets in four new Groups (male and female monsters and robots); Group combo in Save as; Formant Scale range 0.6 to 1.6; the meter compares a voice whose pitch is lost by colour only.
+- **Why:** M asked for 20 each of male and female monsters and robots. Pitch and Formants alone can't make a machine or a beast.
+- **Decided:** monsters and robots are held at least 2 apart within their own Group (measured lowest 2.1 on M's two longer USB recordings), not across Groups; Effects go after Tone and before Level.

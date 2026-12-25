@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Steam Automaton",
+  "group": "male_robot",
+  "description": "Brass, pipes and steam.",
+  "pitch_hz": 100.0,
+  "formant_scale": 0.92,
+  "breath": 0.4,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.6,
+  "metal_hz": 150.0,
+  "metal": 0.7
+}

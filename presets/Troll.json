@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Troll",
+  "group": "male_monster",
+  "description": "Rough and grumbling, from under a bridge.",
+  "pitch_hz": 80.0,
+  "formant_scale": 0.7,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.7,
+  "warmth_db": 5.0,
+  "presence_db": 0.0,
+  "air_db": -8.0,
+  "output_db": 0.0,
+  "growl": 0.2
+}

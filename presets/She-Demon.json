@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "She-Demon",
+  "group": "female_monster",
+  "description": "Low, burning and terrible.",
+  "pitch_hz": 120.0,
+  "formant_scale": 0.95,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 2.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "growl": 0.6,
+  "drive": 0.4,
+  "reverb": 0.5
+}

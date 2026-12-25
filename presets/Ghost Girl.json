@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Ghost Girl",
+  "group": "female_monster",
+  "description": "A small voice, far away and cold.",
+  "pitch_hz": 230.0,
+  "formant_scale": 1.45,
+  "breath": 0.8,
+  "tremor": 0.4,
+  "rasp": 0.0,
+  "warmth_db": -2.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "reverb": 0.9
+}

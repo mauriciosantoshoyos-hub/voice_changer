@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Lamia",
+  "group": "female_monster",
+  "description": "Half serpent: low, breathy and coiling.",
+  "pitch_hz": 140.0,
+  "formant_scale": 0.98,
+  "breath": 0.5,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 1.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "growl": 0.5,
+  "reverb": 0.4
+}

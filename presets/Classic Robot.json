@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Classic Robot",
+  "group": "male_robot",
+  "description": "Flat, buzzing and mechanical.",
+  "pitch_hz": 110.0,
+  "formant_scale": 1.0,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 1.0,
+  "vocoder": 0.9
+}

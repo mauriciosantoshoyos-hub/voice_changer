@@ -29,6 +29,10 @@ std::string readText(const json& j, const char* key) {
 PresetGroup groupFrom(const std::string& word) {
     if (word == "male") return PresetGroup::Male;
     if (word == "female") return PresetGroup::Female;
+    if (word == "male_monster") return PresetGroup::MaleMonster;
+    if (word == "female_monster") return PresetGroup::FemaleMonster;
+    if (word == "male_robot") return PresetGroup::MaleRobot;
+    if (word == "female_robot") return PresetGroup::FemaleRobot;
     return PresetGroup::Other;
 }
 
@@ -46,6 +50,10 @@ std::string groupName(PresetGroup group) {
     switch (group) {
         case PresetGroup::Male: return "male";
         case PresetGroup::Female: return "female";
+        case PresetGroup::MaleMonster: return "male_monster";
+        case PresetGroup::FemaleMonster: return "female_monster";
+        case PresetGroup::MaleRobot: return "male_robot";
+        case PresetGroup::FemaleRobot: return "female_robot";
         case PresetGroup::Other: return "other";
     }
     return "other";
@@ -69,6 +77,7 @@ Result<Preset> parsePreset(const std::string& jsonText, PresetOrigin origin) {
     p.voice.presenceDb = readFloat(j, "presence_db", d.presenceDb);
     p.voice.airDb = readFloat(j, "air_db", d.airDb);
     p.voice.outputDb = readFloat(j, "output_db", d.outputDb);
+    for (const EffectField& f : kEffectFields) p.voice.fx.*f.member = readFloat(j, f.key, 0.f);
     p.voice = clampVoice(p.voice);
     p.origin = origin;
     return p;
@@ -78,7 +87,7 @@ std::string dumpPreset(const Preset& preset) {
     const VoiceSettings v = clampVoice(preset.voice);
     // Two decimals are finer than anyone can hear and keep the files easy to read and compare.
     const auto round2 = [](float x) { return std::round(x * 100.f) / 100.f; };
-    const json j = {{"version", kVersion},
+    json j = {{"version", kVersion},
                     {"name", preset.name},
                     {"group", groupName(preset.group)},
                     {"description", preset.description},
@@ -91,6 +100,9 @@ std::string dumpPreset(const Preset& preset) {
                     {"presence_db", round2(v.presenceDb)},
                     {"air_db", round2(v.airDb)},
                     {"output_db", round2(v.outputDb)}};
+    // Effects only where they are on, so a human voice's file stays short.
+    for (const EffectField& f : kEffectFields)
+        if (v.fx.*f.member != 0.f) j[f.key] = round2(v.fx.*f.member);
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 

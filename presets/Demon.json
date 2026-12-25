@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Demon",
+  "group": "male_monster",
+  "description": "A rumbling voice from below, with a hellish ring.",
+  "pitch_hz": 60.0,
+  "formant_scale": 0.78,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 2.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "growl": 0.8,
+  "drive": 0.4,
+  "reverb": 0.5,
+  "ring_hz": 40.0,
+  "ring_mix": 0.2
+}

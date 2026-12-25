@@ -1,6 +1,6 @@
 # Voice Changer
 
-Changes your voice live, with 20 male and 20 female voices that sound like people, presets of your own, and recording of the raw and the changed sound. What it does and why is in [spec.md](spec.md).
+Changes your voice live, with 20 male and 20 female voices that sound like people, 80 monsters and robots, presets of your own, and recording of the raw sound to change again later. What it does and why is in [spec.md](spec.md).
 
 ![The panel](docs/panel.png)
 

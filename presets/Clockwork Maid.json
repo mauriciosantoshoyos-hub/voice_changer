@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Clockwork Maid",
+  "group": "female_robot",
+  "description": "Ticking brass and springs.",
+  "pitch_hz": 220.0,
+  "formant_scale": 1.15,
+  "breath": 0.3,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "metal_hz": 250.0,
+  "metal": 0.8,
+  "robot": 0.7
+}

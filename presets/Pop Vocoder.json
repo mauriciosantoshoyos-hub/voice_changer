@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Pop Vocoder",
+  "group": "female_robot",
+  "description": "A bright robot singer.",
+  "pitch_hz": 240.0,
+  "formant_scale": 1.2,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "vocoder": 1.0,
+  "robot": 1.0
+}

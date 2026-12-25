@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Witch",
+  "group": "female_monster",
+  "description": "Cackling and sharp.",
+  "pitch_hz": 240.0,
+  "formant_scale": 1.2,
+  "breath": 0.0,
+  "tremor": 0.3,
+  "rasp": 0.6,
+  "warmth_db": -1.0,
+  "presence_db": 5.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "drive": 0.1
+}

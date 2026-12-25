@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Glitch Bot",
+  "group": "male_robot",
+  "description": "Broken circuits, fizzing and stuttering.",
+  "pitch_hz": 115.0,
+  "formant_scale": 1.0,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "crush_bits": 3.0,
+  "ring_hz": 900.0,
+  "ring_mix": 0.4,
+  "robot": 0.7
+}

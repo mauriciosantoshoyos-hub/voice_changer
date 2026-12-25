@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Goblin",
+  "group": "male_monster",
+  "description": "Small, sly and screechy.",
+  "pitch_hz": 180.0,
+  "formant_scale": 1.3,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.6,
+  "warmth_db": -2.0,
+  "presence_db": 5.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "drive": 0.2
+}

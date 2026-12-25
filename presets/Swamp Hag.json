@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Swamp Hag",
+  "group": "female_monster",
+  "description": "Old, cracked and wet.",
+  "pitch_hz": 170.0,
+  "formant_scale": 1.08,
+  "breath": 0.4,
+  "tremor": 0.6,
+  "rasp": 0.8,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": -4.0,
+  "output_db": 0.0,
+  "reverb": 0.2
+}

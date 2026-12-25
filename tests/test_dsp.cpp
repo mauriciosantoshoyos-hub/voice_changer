@@ -460,3 +460,20 @@ TEST_CASE("shifter: Tremor wobbles the pitch, Rasp roughens it, and neither move
     };
     CHECK(unevenness(middle(c)) > 3.0 * unevenness(middle(a)));
 }
+
+TEST_CASE("shifter: Robot holds the pitch at the Target Pitch, whatever the speaker's melody") {
+    const float rate = 48000.f;
+    const test::Speaker who{120.f, 4.f, 1.f, -40.f, 0.f, 1};
+    const auto in = test::speech(who, rate);
+    ShiftControl free;
+    free.ownPitchHz = 120.f;
+    free.targetHz = 150.f;
+    free.pitchRatio = 1.25f;
+    ShiftControl flat = free;
+    flat.robot = 1.f;
+    const auto middle = [](const std::vector<float>& x) { return std::span<const float>(x).subspan(24000, x.size() - 48000); };
+    const auto a = test::shifted(in, rate, free), b = test::shifted(in, rate, flat);
+    CHECK(pitchWobble(middle(a), rate) > 3.f);
+    CHECK(pitchWobble(middle(b), rate) < 1.f);
+    CHECK(test::medianPitch(middle(b), rate) == doctest::Approx(150.f).epsilon(0.03));
+}

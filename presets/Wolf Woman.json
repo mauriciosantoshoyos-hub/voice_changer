@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Wolf Woman",
+  "group": "female_monster",
+  "description": "A snarl with a woman inside it.",
+  "pitch_hz": 150.0,
+  "formant_scale": 1.0,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.3,
+  "warmth_db": 1.0,
+  "presence_db": 2.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "growl": 0.7,
+  "drive": 0.3
+}

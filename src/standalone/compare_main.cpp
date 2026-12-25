@@ -48,8 +48,8 @@ int printProfile(const char* file) {
         return 1;
     }
     const VoiceProfile p = profileVoice(valueOf(r)->samples, static_cast<float>(valueOf(r)->sampleRate));
-    std::printf("{\"voiced\": %s, \"pitch\": %.4f, \"spread\": %.4f, \"wobble\": %.4f, \"clarity\": %.4f, \"tilt\": %.4f, \"shape\": [",
-                p.voiced ? "true" : "false", static_cast<double>(p.pitchSemitones), static_cast<double>(p.spreadSemitones),
+    std::printf("{\"voiced\": %s, \"pitched\": %s, \"pitch\": %.4f, \"spread\": %.4f, \"wobble\": %.4f, \"clarity\": %.4f, \"tilt\": %.4f, \"shape\": [",
+                p.voiced ? "true" : "false", p.pitched ? "true" : "false", static_cast<double>(p.pitchSemitones), static_cast<double>(p.spreadSemitones),
                 static_cast<double>(p.wobbleSemitones), static_cast<double>(p.clarityDb), static_cast<double>(p.tiltDbPerOctave));
     for (std::size_t i = 0; i < p.shape.size(); ++i) std::printf("%s%.3f", i ? ", " : "", static_cast<double>(p.shape[i]));
     std::printf("]}\n");
@@ -71,7 +71,8 @@ int main(int argc, char** argv) {
             return 1;
         }
         VoiceProfile p = profileVoice(valueOf(r)->samples, static_cast<float>(valueOf(r)->sampleRate));
-        if (!p.voiced) std::fprintf(stderr, "No voice found in %s\n", argv[i]);
+        if (!p.voiced) std::fprintf(stderr, "No sound found in %s\n", argv[i]);
+        else if (!p.pitched) std::fprintf(stderr, "No pitch found in %s: only its sound colour is compared\n", argv[i]);
         names.emplace_back(argv[i]);
         profiles.push_back(std::move(p));
     }

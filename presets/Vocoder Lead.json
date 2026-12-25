@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Vocoder Lead",
+  "group": "male_robot",
+  "description": "A singing machine in a hall.",
+  "pitch_hz": 110.0,
+  "formant_scale": 1.0,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "vocoder": 1.0,
+  "robot": 1.0,
+  "reverb": 0.3
+}

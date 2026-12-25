@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Orc Warlord",
+  "group": "male_monster",
+  "description": "Brutal, barking orders.",
+  "pitch_hz": 72.0,
+  "formant_scale": 0.78,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.7,
+  "warmth_db": 2.0,
+  "presence_db": 3.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "drive": 0.5
+}

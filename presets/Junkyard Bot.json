@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Junkyard Bot",
+  "group": "male_robot",
+  "description": "Rusty, rattling and patched together.",
+  "pitch_hz": 95.0,
+  "formant_scale": 0.9,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.5,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.6,
+  "crush_rate_hz": 6000.0,
+  "metal_hz": 200.0,
+  "metal": 0.4
+}

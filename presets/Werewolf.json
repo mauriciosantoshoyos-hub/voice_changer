@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Werewolf",
+  "group": "male_monster",
+  "description": "Half man, half wolf: a snarling growl.",
+  "pitch_hz": 75.0,
+  "formant_scale": 0.8,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.4,
+  "warmth_db": 2.0,
+  "presence_db": 2.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "growl": 0.9,
+  "drive": 0.3
+}

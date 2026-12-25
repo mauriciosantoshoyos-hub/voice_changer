@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.6
+# Voice Changer: Spec v0.7
 
 ## 1. Goal
 
@@ -47,7 +47,8 @@ Every block of microphone sound goes through these steps, in this order:
 2. **Microphone stage** (5.2): Mic Gain, Auto Level, the Limiter and the Gate.
 3. **Shifter** (5.3), which also detects the pitch: YIN on a copy at about 12 kHz, 200 times a second. That feeds Learn My Pitch and the panel's readout.
 4. **Tone:** warmth (low shelf at 200 Hz), presence (bell at 3 kHz), air (high shelf at 6 kHz, so it also works on headsets that stop at 7 kHz).
-5. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
+5. **Effects** (5.16), for robots and monsters. All off for people.
+6. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
 
 Changing Preset glides the shift over about 80 ms; tone and level glide over about 30 ms (see 5.13, Real-time audio).
 
@@ -80,7 +81,9 @@ Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Form
 - Breath is band-limited noise (1.5 to 6.5 kHz) that follows the voice's level.
 - **Tremor** bends each voiced grain's pitch by up to ±0.7 semitone and its level by up to ±25%, following a wobble whose rate drifts at random between 4.5 and 6.5 Hz, because a shaky old voice never wobbles at one steady rate.
 - **Rasp** places each voiced grain up to 4% early or late, makes it up to 30% louder or softer at random, and every second grain up to 35% softer. Uneven timing and strength from one vibration to the next is what a listener hears as roughness.
-- Tremor and Rasp work in the Grains engine only; the Spectral engine ignores them.
+- **Robot** (an Effect, 5.16) lays grains down at the Target Pitch instead of the speaker's pitch times the Pitch Ratio, blended by its amount: at 1 the melody is flat.
+- **Growl** (an Effect) makes every second grain up to 80% weaker, together with Rasp's alternation (at most 90% weaker in all), which sounds an octave down and rough.
+- Tremor, Rasp, Robot and the grain part of Growl work in the Grains engine only; the Spectral engine ignores them.
 
 **Spectral:** a peak-locked phase vocoder (Laroche and Dolson, 1999), 2048-sample FFT, 512-sample hop, with true-envelope Formant correction capped at +20 dB, as in the first version. Smoother on breathy and noisy sound, but more synthetic on clear speech.
 
@@ -104,7 +107,7 @@ A Preset is a name, a group, a description and these Voice Settings:
 | Field | Range | Default | Meaning |
 |---|---|---|---|
 | `pitch_hz` | 60 to 400 | 120 | Target Pitch |
-| `formant_scale` | 0.75 to 1.4 | 1.0 | Formant Scale |
+| `formant_scale` | 0.6 to 1.6 | 1.0 | Formant Scale |
 | `breath` | 0 to 1 | 0 | breath noise |
 | `tremor` | 0 to 1 | 0 | slow uneven wobble of pitch and level (5.3) |
 | `rasp` | 0 to 1 | 0 | roughness (5.3) |
@@ -112,14 +115,20 @@ A Preset is a name, a group, a description and these Voice Settings:
 | `presence_db` | -12 to 12 | 0 | bell at 3 kHz |
 | `air_db` | -12 to 12 | 0 | high shelf at 6 kHz |
 | `output_db` | -24 to 12 | 0 | level |
+| the 11 Effect fields | see 5.16 | 0 (off) | robot and monster sound |
 
-- **Factory Presets:** 20 male (72 to 200 Hz, Formant Scale 0.86 to 1.14) and 20 female (about 155 to 245 Hz, 1.06 to 1.30). They are read-only. Only the four old voices (Grandfather, Older Man, Grandmother, Older Woman) have Tremor, and they have Rasp too.
-- **Every Preset sounds clearly different:** on M's USB recording (a 111 Hz male voice), rendered as 5.14 does, every Preset scores at least 3 on the Voice Difference meter (5.15) against the raw voice, and every pair of Presets at least 2. The values were found by a search that moved each Preset only within a band around its character (pitch ±12%, Formant Scale ±0.05, the tone knobs ±2.5 dB) and kept Tremor to the old voices. (The first versions changed a male speaker very little: Grandfather scored 2.3 against M's own voice and 120 of 780 pairs were under 2.)
+- **Factory Presets:** 120, read-only, 20 in each Group:
+  - *Male* (72 to 216 Hz, Formant Scale 0.86 to 1.14) and *Female* (152 to 245 Hz, 1.06 to 1.33): people, with no Effects. Only the four old voices (Grandfather, Older Man, Grandmother, Older Woman) have Tremor, and they have Rasp too.
+  - *Male Monster* and *Female Monster* (for example Ogre, Vampire Lord, Banshee, Medusa): extreme sizes and pitches, Growl, Drive, Breath and Reverb.
+  - *Male Robot* and *Female Robot* (for example Classic Robot, Battle Droid, Ship Computer, Doll Bot): Robot or Vocoder in every one, with ring, metal and crush.
+- The list shows the six Groups in that order, each folding; *Other* comes last for User Presets saved there.
+- **Every monster and robot is clearly different within its Group:** on M's two longer USB recordings, every pair in the same Group scores at least 2.1 (the lowest: Assistant AI against Android Singer, and Talking Toy against Battle Droid), and every one at least 2.4 against the raw voice. Pairs across Groups aren't held to it: a female robot may sound like a male one shifted up.
+- **Every human Preset sounds clearly different:** on M's USB recording (a 111 Hz male voice), rendered as 5.14 does, every Preset scores at least 3 on the Voice Difference meter (5.15) against the raw voice, and every pair of Presets at least 2. The values were found by a search that moved each Preset only within a band around its character (pitch ±12%, Formant Scale ±0.05, the tone knobs ±2.5 dB) and kept Tremor to the old voices. (The first versions changed a male speaker very little: Grandfather scored 2.3 against M's own voice and 120 of 780 pairs were under 2.)
 - Targets above an octave from the speaker are held at the octave: from a 108 Hz voice, Soprano (245 Hz) comes out at about 216 Hz.
 - **User Presets:** saved in the user's folder. A User Preset with the same name as a Factory Preset hides it; deleting the User Preset brings the Factory one back.
 - **Choosing** a Preset puts its Voice Settings in use. Turning a knob makes it *edited*; the title says so.
 - **Save** writes into a User Preset. On a Factory Preset it opens *Save as*, so built-in Presets never change.
-- **Save as** asks for a name, a description and a list (male, female, other). A name that is taken by a User Preset replaces it, and the dialog says so.
+- **Save as** asks for a name, a description and a Group (any of the six, or other). A name that is taken by a User Preset replaces it, and the dialog says so.
 - **Revert** goes back to the Preset as saved. **Delete** (User Presets only) asks first.
 - **Bad files:** a file that isn't valid JSON or has no name is skipped, and the panel says how many couldn't be read (the tooltip lists them). Values out of range are clamped; missing ones get the default. A `gate_db` in older Preset files is ignored: the Gate is a microphone setting now.
 - **No presets found** (the folder is missing): the panel says so, and the app still runs with the Voice Settings in use.
@@ -241,8 +250,29 @@ A meter for how different two voices sound, from 0 to 10. M asked for it: the sa
   - *Tremor:* the RMS of the pitch around its own 250 ms running median, readings more than 2 semitones off left out as detector slips.
 - **Units:** each difference is divided by what a listener clearly hears: pitch 4 semitones, Formants 1.5 semitones, clarity 5 dB, brightness 2 dB per octave, melody 3 semitones, tremor 0.25 semitone. The distance is the square root of the sum of squares.
 - **Score** = 10·tanh(0.329·d^1.155), fitted so that made-up speakers land on M's anchors: a second take of the same speaker about 0.3, a young man against an old man about 4.6, a little girl against an old man about 9.9.
+- **No pitch found** (under 50 ms of it, as in a voice drowned in ring or noise): pitch, melody and tremor aren't compared, and its clarity counts as -15 dB, about pure noise. Silence gives nothing to compare.
 - **Limits:** the meter knows voices only by these traits; it hears neither accent, words nor personality, and two different people with the same traits score low. It needs a few seconds of speech; without any voice it gives 0. Scores between recordings made with different microphones include the microphones' own sound.
 - **voice-changer-compare** `A.wav B.wav` prints the score and each trait; with more files, a table of every pair; `--profile A.wav` prints the traits as JSON.
+
+### 5.16 Effects
+
+Robot and monster sound, after the Tone filters, in this order. Each field is off at 0. M asked for 20 each of male and female monsters and robots; pitch and Formants alone can't make a machine or a beast.
+
+| Field | Range | What it does |
+|---|---|---|
+| `vocoder` | 0 to 1 | a 16-band vocoder (120 Hz to 7 kHz, band-pass Q 5): a sawtooth at the Target Pitch, with 15% noise for consonants, shaped by the voice's own band levels, blended in by the amount |
+| `growl` | 0 to 1 | a fast rattling flutter (25 to 45 Hz, up to 70% deep) on the sound, and weak alternate grains in the Shifter (5.3) |
+| `drive` | 0 to 1 | soft distortion (tanh), its level kept about the same at any amount |
+| `ring_hz`, `ring_mix` | 0 to 2000 Hz; 0 to 1 | ring modulation by a sine: low tones wobble, high ones sound metallic |
+| `metal_hz`, `metal` | 40 to 2000 Hz (0 off); 0 to 1 | a damped comb resonance at that note, feedback 0.55 to 0.97 |
+| `crush_rate_hz` | 500 to 48000 Hz (0 off) | holds each sample to that rate |
+| `crush_bits` | 2 to 16 (0 off) | rounds each sample to that many bits |
+| `robot` | 0 to 1 | a flat melody at the Target Pitch (5.3) |
+| `reverb` | 0 to 1 | a small Schroeder reverb (4 combs, 2 all-passes), up to 60% wet |
+
+- Changing Preset glides the amounts and the Hz values (the Hz in log steps); a Hz value that switches on or off, and the crush settings, jump, so nothing sweeps through the audible range.
+- The panel shows them in a folding *Effects: robot and monster* section under the knobs, open when the voice in use has any.
+- The Voice Difference meter hears them through the voice's traits only. Some Effects, like a strong vocoder or ring, hide the pitch; the meter then compares colour, brightness and clarity only (5.15).
 
 ## 6. Settings and saved files
 
@@ -258,7 +288,7 @@ Every file is written to a temporary file first and then renamed, so a crash nev
 
 **ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
 
-**Preset file fields:** `version` (1), `name`, `group` (`male`, `female` or `other`), `description`, and the fields in 5.5. Numbers are stored with two decimals.
+**Preset file fields:** `version` (1), `name`, `group` (`male`, `female`, `male_monster`, `female_monster`, `male_robot`, `female_robot` or `other`), `description`, and the fields in 5.5. Effect fields at 0 are left out of the file. Numbers are stored with two decimals.
 
 ## 7. Logging
 
@@ -270,10 +300,12 @@ The app writes no log files. Problems go to the status line, and the few that ha
 
 - **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; the Own Pitch is the median of what was heard, unmoved by phrase starts and octave errors, and follows a new voice within half a minute; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
 - **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
-- **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
+- **Presets:** 20 in each of the six Groups, all valid; people believable (ranges in 5.5) with no Effects, every monster and robot with at least one, every robot with Robot or Vocoder; Groups and Effects survive a round trip, and people's files hold no Effect fields; round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; the file name; every microphone sample recorded and only the raw file made; finished after the audio stops; a folder that can't be made.
 - **Voice Difference:** the same recording 0, another take under 1, young man against old man 4 to 6, girl against old man over 9; symmetric; rises with each trait; breath lowers clarity, Tremor raises the tremor trait, Formants are measured through a pitch change; no voice gives 0; the score curve.
 - **Presets:** only the old voices have Tremor, and they have Rasp.
+- **Effects:** all off changes nothing; settings clamped; the ring modulator moves a tone to its sum and difference; bit crush keeps only its levels and rate crush holds samples; the vocoder buzzes at the carrier, whatever pitch went in; metal rings on and reverb leaves a tail; drive and growl change the sound but keep its level; Hz values that switch on don't sweep; Robot holds the pitch flat at the Target Pitch.
+- **Voice Difference, no pitch:** a hiss is still compared, by colour, and counts as all noise.
 - **Tremor and Rasp:** Tremor wobbles the pitch by about ±0.7 semitone, Rasp makes the waveform differ from one period to the next, and neither moves the pitch overall.
 - **Render:** the whole-clip pitch follows the voice without octave errors or flicker; one steady gain reaches Auto Level's target and ignores pauses; the changed sound lines up with the raw one and hits the target pitch; stopping returns "stopped"; file names keep the raw timestamp, add the voice, and add the Render's time instead of overwriting; the file and its settings file are saved, a second Render beside it, a stopped one leaves nothing; a job runs on its own thread; the panel renders the chosen Recording's raw file and names an edited voice "(edited)".
 - **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; scanning a folder and a missing one; the length from the header alone; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
@@ -288,7 +320,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **0.1:** everything above but the Guide.
 - **0.1.1:** the Guide.
 - **0.1.2:** Playback, and the Guide folding to a strip.
-- **0.1.3 (this):** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
+- **0.1.3:** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
+- **0.7 (this):** Effects and the four monster and robot Groups.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
 ## 10. Parked
@@ -331,11 +364,18 @@ None right now.
 - **A 1 ms look-ahead Limiter and a lower Auto Level target (-24 dBFS, at most +18 dB):** the instant Limiter clicked on loud syllables at high gain.
 - **A Render reuses the live Voice Chain** with the pitch and level worked out first, rather than a separate offline engine, so the two sound alike and share their tests.
 - **A second Render of the same voice gets the Render's time in its name**, so nothing is overwritten (M's naming: the raw timestamp, then the voice).
+- **Monsters and robots are held apart within their own Group only** (at least 2), not against every other Preset: a female robot and a male robot shifted up can be near, and that is expected.
+- **Effects come after Tone and before Level**, so the soft limit catches anything an Effect makes louder.
+- **Formant Scale reaches 0.6 to 1.6** (from 0.75 to 1.4) for giants and tiny creatures.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
 
 - **Voice Difference:** how different two voices sound, 0 to 10 (5.15).
+- **Effect:** one of the robot and monster sound steps: Robot, Vocoder, Growl, Drive, Ring, Metal, Crush, Reverb (5.16).
+- **Group:** which list a Preset is in: Male, Female, Male Monster, Female Monster, Male Robot, Female Robot or Other.
+- **Robot:** the Effect that holds the pitch flat at the Target Pitch (5.3).
+- **Vocoder:** the Effect that replaces the voice with a buzz shaped by its band levels (5.16).
 - **Rasp:** roughness from uneven timing and strength from one vibration to the next; a Voice Setting (5.3).
 - **Tremor:** a slow, uneven wobble of pitch and level, the sign of an old voice; a Voice Setting (5.3).
 - **Changed Voice:** the sound after the Voice Chain.
@@ -379,5 +419,5 @@ None right now.
 - **User Preset:** a Preset the user saved.
 - **Voice Chain:** everything the microphone sound goes through, in order (5.1).
 - **Voice Engine:** which method the Shifter uses: Grains or Spectral (5.3).
-- **Voice Settings:** the seven values of a Target Voice (5.5).
+- **Voice Settings:** the values of a Target Voice: pitch, size, breath, Tremor, Rasp, tone, level and the Effects (5.5).
 - **Voice Type:** *Lower* or *Higher*, the kind of speaker the app starts from.

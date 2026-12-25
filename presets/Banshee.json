@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Banshee",
+  "group": "female_monster",
+  "description": "A wailing ghost.",
+  "pitch_hz": 330.0,
+  "formant_scale": 1.35,
+  "breath": 0.4,
+  "tremor": 0.5,
+  "rasp": 0.0,
+  "warmth_db": -2.0,
+  "presence_db": 3.0,
+  "air_db": 2.0,
+  "output_db": 0.0,
+  "reverb": 0.8
+}

@@ -41,13 +41,16 @@ VoiceSettings readVoice(const json& j) {
     v.presenceDb = readFloat(j, "presence_db", v.presenceDb);
     v.airDb = readFloat(j, "air_db", v.airDb);
     v.outputDb = readFloat(j, "output_db", v.outputDb);
+    for (const EffectField& f : kEffectFields) v.fx.*f.member = readFloat(j, f.key, v.fx.*f.member);
     return clampVoice(v);
 }
 
 json dumpVoice(const VoiceSettings& v) {
-    return {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath}, {"tremor", v.tremor}, {"rasp", v.rasp},
-            {"warmth_db", v.warmthDb},     {"presence_db", v.presenceDb},     {"air_db", v.airDb},
-            {"output_db", v.outputDb}};
+    json j = {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath}, {"tremor", v.tremor}, {"rasp", v.rasp},
+              {"warmth_db", v.warmthDb},     {"presence_db", v.presenceDb},     {"air_db", v.airDb},
+              {"output_db", v.outputDb}};
+    for (const EffectField& f : kEffectFields) j[f.key] = v.fx.*f.member;
+    return j;
 }
 
 int nearestBits(int bits) {

@@ -30,6 +30,11 @@ BiquadCoeffs lowPass(float hz, float q, float rate) {
     return normalized((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + alpha, -2 * c, 1 - alpha);
 }
 
+BiquadCoeffs bandPass(float hz, float q, float rate) {
+    const float w = omega(hz, rate), alpha = std::sin(w) / (2.f * q), c = std::cos(w);
+    return normalized(alpha, 0, -alpha, 1 + alpha, -2 * c, 1 - alpha);
+}
+
 BiquadCoeffs lowShelf(float hz, float db, float rate) {
     const float a = std::pow(10.f, db / 40.f), w = omega(hz, rate), c = std::cos(w);
     const float alpha = std::sin(w) / 2.f * std::sqrt(2.f), sq = 2.f * std::sqrt(a) * alpha;

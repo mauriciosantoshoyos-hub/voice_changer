@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Cave Beast",
+  "group": "male_monster",
+  "description": "Something big, echoing in the dark.",
+  "pitch_hz": 68.0,
+  "formant_scale": 0.74,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 3.0,
+  "presence_db": 0.0,
+  "air_db": -2.0,
+  "output_db": 0.0,
+  "growl": 0.5,
+  "reverb": 0.9
+}

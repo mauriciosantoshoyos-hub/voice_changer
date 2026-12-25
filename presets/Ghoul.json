@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Ghoul",
+  "group": "male_monster",
+  "description": "A hollow, wheezing hunger.",
+  "pitch_hz": 95.0,
+  "formant_scale": 0.9,
+  "breath": 0.7,
+  "tremor": 0.5,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": -2.0,
+  "output_db": 0.0,
+  "reverb": 0.4
+}

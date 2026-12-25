@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Harpy",
+  "group": "female_monster",
+  "description": "Shrieking, half bird.",
+  "pitch_hz": 300.0,
+  "formant_scale": 1.3,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.7,
+  "warmth_db": -2.0,
+  "presence_db": 2.0,
+  "air_db": 3.0,
+  "output_db": 0.0,
+  "drive": 0.3
+}

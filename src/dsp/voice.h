@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "dsp/effects.h"
 #include "dsp/shifter.h"
 
 namespace vc {
@@ -18,6 +19,7 @@ struct VoiceSettings {
     float presenceDb = 0.f;    // bell at 3 kHz: how forward and clear the voice is
     float airDb = 0.f;         // shelf above 6 kHz: sparkle and sibilance
     float outputDb = 0.f;      // level after everything else
+    EffectSettings fx;         // robot and monster Effects; all off for a human voice
 
     bool operator==(const VoiceSettings&) const = default;
 };
@@ -27,7 +29,7 @@ struct Range {
     float min, max, fallback;
 };
 inline constexpr Range kPitchRange{60.f, 400.f, 120.f};
-inline constexpr Range kFormantRange{0.75f, 1.4f, 1.f};
+inline constexpr Range kFormantRange{0.6f, 1.6f, 1.f};
 inline constexpr Range kBreathRange{0.f, 1.f, 0.f};
 inline constexpr Range kTremorRange{0.f, 1.f, 0.f};
 inline constexpr Range kRaspRange{0.f, 1.f, 0.f};

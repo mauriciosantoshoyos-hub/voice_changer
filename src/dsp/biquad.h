@@ -18,6 +18,8 @@ struct BiquadState {
 BiquadCoeffs highPass(float hz, float q, float rate);
 /// @brief Return a low-pass filter that removes everything above `hz`.
 BiquadCoeffs lowPass(float hz, float q, float rate);
+/// @brief Return a band-pass filter around `hz` that passes the centre at 0 dB; higher `q` is narrower.
+BiquadCoeffs bandPass(float hz, float q, float rate);
 /// @brief Return a shelf that raises or lowers everything below `hz` by `db` decibels.
 BiquadCoeffs lowShelf(float hz, float db, float rate);
 /// @brief Return a shelf that raises or lowers everything above `hz` by `db` decibels.

@@ -8,19 +8,27 @@
 
 using namespace vc;
 
-TEST_CASE("presets: the Factory Presets are 20 male and 20 female, all valid") {
+TEST_CASE("presets: the Factory Presets are 20 of each kind, all valid") {
     const PresetList list = loadPresets(VC_SOURCE_PRESET_DIR, {});
     CHECK(list.problems.empty());
     const auto count = [&](PresetGroup g) {
         return std::count_if(list.presets.begin(), list.presets.end(), [&](const Preset& p) { return p.group == g; });
     };
-    CHECK(count(PresetGroup::Male) == 20);
-    CHECK(count(PresetGroup::Female) == 20);
+    for (const PresetGroup g : {PresetGroup::Male, PresetGroup::Female, PresetGroup::MaleMonster, PresetGroup::FemaleMonster,
+                                PresetGroup::MaleRobot, PresetGroup::FemaleRobot}) {
+        CAPTURE(groupName(g));
+        CHECK(count(g) == 20);
+    }
     for (const Preset& p : list.presets) {
         CAPTURE(p.name);
         CHECK(p.origin == PresetOrigin::Factory);
         CHECK(!p.description.empty());
         CHECK(p.voice == clampVoice(p.voice));
+        const bool human = p.group == PresetGroup::Male || p.group == PresetGroup::Female;
+        // People have no Effects; every robot and monster has at least one.
+        CHECK(anyEffect(p.voice.fx) == !human);
+        if (p.group == PresetGroup::MaleRobot || p.group == PresetGroup::FemaleRobot) CHECK(p.voice.fx.robot + p.voice.fx.vocoder > 0.f);
+        if (!human) continue;
         // Believable people: male voices low with larger vocal tracts, female voices higher with smaller ones.
         if (p.group == PresetGroup::Male) {
             CHECK(p.voice.pitchHz <= 230.f);  // up to a countertenor
@@ -34,6 +42,28 @@ TEST_CASE("presets: the Factory Presets are 20 male and 20 female, all valid") {
         CHECK((p.voice.tremor > 0.f) == old);
         if (old) CHECK(p.voice.rasp > 0.f);
     }
+}
+
+TEST_CASE("presets: groups and Effects survive being written and read") {
+    Preset p;
+    p.name = "Rusty";
+    p.group = PresetGroup::MaleRobot;
+    p.voice.fx.robot = 1.f;
+    p.voice.fx.ringHz = 150.f;
+    p.voice.fx.ringMix = 0.5f;
+    p.voice.fx.crushBits = 6.f;
+    const Result<Preset> back = parsePreset(dumpPreset(p), PresetOrigin::User);
+    REQUIRE(valueOf(back));
+    CHECK(valueOf(back)->group == PresetGroup::MaleRobot);
+    CHECK(valueOf(back)->voice.fx == p.voice.fx);
+    for (const PresetGroup g : kAllGroups) {
+        p.group = g;
+        CHECK(valueOf(parsePreset(dumpPreset(p), PresetOrigin::User))->group == g);
+    }
+    // A person's file has no Effect fields at all.
+    Preset person;
+    person.name = "Plain";
+    CHECK(dumpPreset(person).find("ring_hz") == std::string::npos);
 }
 
 TEST_CASE("presets: a Preset survives being written and read") {

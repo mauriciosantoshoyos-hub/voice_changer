@@ -21,6 +21,7 @@ VoiceSettings clampVoice(VoiceSettings v) {
     v.presenceDb = inRange(v.presenceDb, kToneRange);
     v.airDb = inRange(v.airDb, kToneRange);
     v.outputDb = inRange(v.outputDb, kOutputRange);
+    v.fx = clampEffects(v.fx);
     return v;
 }
 
@@ -38,6 +39,9 @@ ShiftControl controlFor(const VoiceSettings& target, const OwnVoice& own) {
     c.breath = t.breath;
     c.tremor = t.tremor;
     c.rasp = t.rasp;
+    c.robot = t.fx.robot;
+    c.growl = t.fx.growl;
+    c.targetHz = t.pitchHz;
     c.ownPitchHz = ownPitch;
     return c;
 }

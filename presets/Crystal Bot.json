@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Crystal Bot",
+  "group": "female_robot",
+  "description": "Ringing like glass.",
+  "pitch_hz": 280.0,
+  "formant_scale": 1.32,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "metal_hz": 1800.0,
+  "metal": 0.7,
+  "reverb": 0.4,
+  "robot": 0.7
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Tank Unit",
+  "group": "male_robot",
+  "description": "A rumbling armoured machine.",
+  "pitch_hz": 100.0,
+  "formant_scale": 0.9,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 2.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.8,
+  "ring_hz": 30.0,
+  "ring_mix": 0.8,
+  "drive": 0.4
+}

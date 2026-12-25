@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Undead Bride",
+  "group": "female_monster",
+  "description": "Shaking, broken and echoing.",
+  "pitch_hz": 200.0,
+  "formant_scale": 1.18,
+  "breath": 0.5,
+  "tremor": 0.7,
+  "rasp": 0.5,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "reverb": 0.6
+}

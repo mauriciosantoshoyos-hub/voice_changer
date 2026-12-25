@@ -104,3 +104,19 @@ TEST_CASE("meter: hears breath as less clarity, Tremor as wobble, and Formants t
                                             profileVoice(test::shifted(voice, kRate, upBigger), kRate));
     CHECK(f.formantSemitones == doctest::Approx(12.f * std::log2(1.15f)).epsilon(0.3));
 }
+
+TEST_CASE("meter: a sound without pitch is still compared by its colour, and counts as all noise") {
+    std::vector<float> hiss(96000);
+    uint32_t seed = 99u;
+    for (float& x : hiss) {
+        seed = seed * 1664525u + 1013904223u;
+        x = 0.2f * (static_cast<float>(seed >> 8) / 8388608.f - 1.f);
+    }
+    const VoiceProfile noise = profileVoice(hiss, kRate);
+    CHECK(noise.voiced);
+    CHECK_FALSE(noise.pitched);
+    const VoiceDifference d = compareVoices(profileVoice(test::speech(kYoungMan, kRate), kRate), noise);
+    CHECK(d.pitchSemitones == 0.f);
+    CHECK(d.clarityDb < -5.f);
+    CHECK(d.score > 2.f);
+}

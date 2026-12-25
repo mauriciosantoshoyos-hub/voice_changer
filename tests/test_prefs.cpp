@@ -15,6 +15,9 @@ TEST_CASE("prefs: survive being written and read") {
     p.monitor = true;
     p.monitorDb = -6.f;
     p.playbackDb = -9.f;
+    p.voice.fx.metalHz = 300.f;
+    p.voice.fx.metal = 0.5f;
+    p.voice.tremor = 0.25f;
     p.recordingBits = 16;
     p.presetName = "Narrator";
     p.voice.pitchHz = 98.f;

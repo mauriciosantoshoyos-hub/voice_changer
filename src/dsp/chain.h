@@ -105,6 +105,7 @@ struct ChainState {
     PitchHistogram heardPitches{};  // what Learn My Pitch has heard lately
     int learnReset = 0;
     bool learnedValid = false;
+    EffectsState effects;          // robot and monster Effects, after the tone
     std::vector<float> block, shifted, spectralOut;  // scratch for one block
 };
 

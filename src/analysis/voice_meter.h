@@ -10,7 +10,8 @@ namespace vc {
 
 /// @brief The measurable traits of one voice in one recording. Made by profileVoice().
 struct VoiceProfile {
-    bool voiced = false;            // false when no pitch was found at all: nothing to compare
+    bool voiced = false;            // false when there is no sound at all: nothing to compare
+    bool pitched = false;           // whether a pitch was found; a heavily effected voice can have none
     float pitchSemitones = 0.f;     // median pitch, in semitones above 100 Hz
     float spreadSemitones = 0.f;    // how far the pitch moves: the middle half of its range, in semitones
     float wobbleSemitones = 0.f;    // how much the pitch shakes faster than speech melody moves (tremor), RMS

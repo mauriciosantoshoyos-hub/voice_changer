@@ -208,7 +208,7 @@ fs::path renderedFile(const Track& raw, const std::string& preset, const std::st
 std::string renderSettingsText(const RenderSettings& settings, const RenderReport& report, const Track& raw,
                                const std::string& now) {
     const VoiceSettings& v = settings.voice;
-    const nlohmann::json j = {
+    nlohmann::json j = {
         {"version", 1},
         {"rendered_at", now},
         {"raw_file", raw.file.filename().string()},
@@ -222,6 +222,8 @@ std::string renderSettingsText(const RenderSettings& settings, const RenderRepor
         {"own_pitch_hz", report.ownPitchHz},
         {"gain_db", report.gainDb},
     };
+    for (const EffectField& f : kEffectFields)
+        if (v.fx.*f.member != 0.f) j["voice"][f.key] = v.fx.*f.member;
     return j.dump(2) + "\n";
 }
 

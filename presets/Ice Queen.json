@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Ice Queen",
+  "group": "female_monster",
+  "description": "Cold as glass, ringing in a frozen hall.",
+  "pitch_hz": 230.0,
+  "formant_scale": 1.15,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": -1.0,
+  "presence_db": 3.0,
+  "air_db": 2.0,
+  "output_db": 0.0,
+  "metal_hz": 1200.0,
+  "metal": 0.4,
+  "reverb": 0.6
+}

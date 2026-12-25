@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Combat Unit",
+  "group": "female_robot",
+  "description": "A hard-edged fighting machine.",
+  "pitch_hz": 170.0,
+  "formant_scale": 1.05,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.9,
+  "drive": 0.5,
+  "ring_hz": 140.0,
+  "ring_mix": 0.5
+}

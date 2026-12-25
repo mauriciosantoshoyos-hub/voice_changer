@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Security Drone",
+  "group": "male_robot",
+  "description": "A sharp, buzzing guard.",
+  "pitch_hz": 150.0,
+  "formant_scale": 1.05,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 2.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 1.0,
+  "ring_hz": 600.0,
+  "ring_mix": 0.5,
+  "crush_rate_hz": 16000.0
+}

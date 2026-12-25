@@ -23,7 +23,8 @@ constexpr float kWobbleUnit = 0.25f;  // semitones RMS: a tremor clearly heard
 // The curve from distance to score: 10·tanh(a·d^b), fitted through the two anchors.
 constexpr float kCurveA = 0.329f;
 constexpr float kCurveB = 1.155f;
-constexpr int kMaxShiftSteps = 16;    // the Formant search reaches ±8 semitones
+constexpr int kMaxShiftSteps = 16;
+constexpr float kNoHarmonicsDb = -15.f;  // the clarity of sound with no pitch at all: about pure noise    // the Formant search reaches ±8 semitones
 
 float median(std::vector<float> v) {
     if (v.empty()) return 0.f;
@@ -282,13 +283,22 @@ float bestShift(const std::vector<float>& a, const std::vector<float>& b) {
 
 VoiceProfile profileVoice(std::span<const float> samples, float rate) {
     VoiceProfile p;
-    const PitchTrack t = trackPitch(samples, rate);
-    if (t.semitones.size() < 5) return p;  // under 50 ms of voice: not enough to say anything
+    float top = 0.f;
+    for (const float x : samples) top = std::max(top, std::fabs(x));
+    if (!(top > 1e-5f)) return p;  // silence: nothing to say
     p.voiced = true;
-    p.pitchSemitones = median(t.semitones);
-    p.spreadSemitones = percentile(t.semitones, 0.75f) - percentile(t.semitones, 0.25f);
-    p.wobbleSemitones = wobble(t);
-    p.clarityDb = median(t.clarityDb);
+    const PitchTrack t = trackPitch(samples, rate);
+    // Under 50 ms of pitch, as in a voice drowned in ring modulation or noise: only the sound's colour is
+    // compared, and it counts as having no harmonics at all.
+    p.pitched = t.semitones.size() >= 5;
+    if (p.pitched) {
+        p.pitchSemitones = median(t.semitones);
+        p.spreadSemitones = percentile(t.semitones, 0.75f) - percentile(t.semitones, 0.25f);
+        p.wobbleSemitones = wobble(t);
+        p.clarityDb = median(t.clarityDb);
+    } else {
+        p.clarityDb = kNoHarmonicsDb;
+    }
     p.tiltDbPerOctave = slope(longTermSpectrum(samples, rate), kShapeLowHz, kShapeHighHz);
     const std::vector<float> spectrum = envelope(samples, rate);
     p.shape = spectrum;
@@ -308,13 +318,14 @@ float scoreForDistance(float distance) {
 VoiceDifference compareVoices(const VoiceProfile& a, const VoiceProfile& b) {
     VoiceDifference d;
     if (!a.voiced || !b.voiced || a.shape.size() != b.shape.size()) return d;
-    d.pitchSemitones = b.pitchSemitones - a.pitchSemitones;
+    const bool pitched = a.pitched && b.pitched;
+    d.pitchSemitones = pitched ? b.pitchSemitones - a.pitchSemitones : 0.f;
     // Where b's Formants lie r times higher, b's spectrum at a point matches a's log2(r) octaves lower.
     d.formantSemitones = bestShift(a.shape, b.shape) * kShapeStepOctaves * 12.f;
     d.clarityDb = b.clarityDb - a.clarityDb;
     d.tiltDbPerOctave = b.tiltDbPerOctave - a.tiltDbPerOctave;
-    d.spreadSemitones = b.spreadSemitones - a.spreadSemitones;
-    d.wobbleSemitones = b.wobbleSemitones - a.wobbleSemitones;
+    d.spreadSemitones = pitched ? b.spreadSemitones - a.spreadSemitones : 0.f;
+    d.wobbleSemitones = pitched ? b.wobbleSemitones - a.wobbleSemitones : 0.f;
     const float parts[] = {d.pitchSemitones / kPitchUnit,      d.formantSemitones / kFormantUnit,
                            d.clarityDb / kClarityUnit,         d.tiltDbPerOctave / kTiltUnit,
                            d.spreadSemitones / kSpreadUnit,    d.wobbleSemitones / kWobbleUnit};

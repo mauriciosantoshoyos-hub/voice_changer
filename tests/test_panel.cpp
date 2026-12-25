@@ -145,7 +145,8 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
                              "raw file", "Render with", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
                              "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
-                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from"}) {
+                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from",
+                             "Robot:", "Vocoder:", "Ring Hz", "Metal Hz", "Bits", "Crush:", "Growl", "Drive:", "Reverb:", "monsters", "robots"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);
     }

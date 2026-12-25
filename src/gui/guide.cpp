@@ -53,8 +53,8 @@ std::vector<GuideSection> guideSections() {
           "- With Learn my pitch off, set Your pitch by hand with the slider.",
           "- \"hearing … Hz\" shows the pitch the app hears right now, while you speak."}},
         {"Choosing a voice",
-         {"The list on the left has 20 male and 20 female voices. Click one to use it at once. Hover over a name "
-          "to read what it sounds like.",
+         {"The list on the left has 20 voices in each of six groups: men, women, male and female monsters, and "
+          "male and female robots. Click one to use it at once. Hover over a name to read what it sounds like.",
           "- Type in Find a voice to search the names and descriptions.",
           "- Voices with a dot (\u25CF) are your own saved presets.",
           "- \"From your voice\" under the knobs says how far your voice is moved to reach the one you chose."}},
@@ -88,6 +88,17 @@ std::vector<GuideSection> guideSections() {
           "- Try the other voice engine in Settings. Grains, the default, sounds most natural for speech; Spectral is "
           "smoother on breathy voices.",
           "- Use Compare to switch to your own voice for a moment and hear the difference."}},
+        {"Robots and monsters",
+         {"The monster and robot voices add Effects on top of the pitch and voice size. They are in the fold-out "
+          "Effects section under the knobs, which opens by itself when the voice uses any.",
+          "- Robot: holds the pitch flat at the voice's pitch instead of following yours.",
+          "- Vocoder: swaps your voice for a buzz shaped by your words, the classic robot.",
+          "- Ring and Ring Hz: ring modulation, from a wobble to a metallic alien tone.",
+          "- Metal and Metal Hz: a ringing resonance, as if you spoke into a pipe or a can.",
+          "- Bits and Crush: fewer bits or a lower sample rate for an old-computer, lo-fi sound.",
+          "- Growl and Drive: a rumbling flutter and distortion, for beasts.",
+          "- Reverb: space around the voice, from a room to a cave.",
+          "Every Effect at 0 or Off leaves the voice as it was. Saved presets keep their Effects."}},
         {"Saving your own presets",
          {"Any knob you turn marks the voice as \"(edited)\" in its title.",
           "- Save: on one of your own presets, saves the changes into it. On a built-in voice, it opens Save as, "

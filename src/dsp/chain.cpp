@@ -25,6 +25,8 @@ ShiftControl glide(const ShiftControl& from, const ShiftControl& target, float k
     c.breath = follow(from.breath, target.breath, k);
     c.tremor = follow(from.tremor, target.tremor, k);
     c.rasp = follow(from.rasp, target.rasp, k);
+    c.robot = follow(from.robot, target.robot, k);
+    c.growl = follow(from.growl, target.growl, k);
     return c;
 }
 
@@ -35,6 +37,7 @@ VoiceSettings glideTone(const VoiceSettings& from, const VoiceSettings& target, 
     v.presenceDb = follow(from.presenceDb, target.presenceDb, k);
     v.airDb = follow(from.airDb, target.airDb, k);
     v.outputDb = follow(from.outputDb, target.outputDb, k);
+    v.fx = glideEffects(from.fx, target.fx, k);
     return v;
 }
 
@@ -143,6 +146,7 @@ ChainState makeChain(float rate) {
     s.limiterReleased.assign(look, 1.f);
     s.shifter = makeShifter(rate);
     s.spectral = makeSpectral(rate);
+    s.effects = makeEffects(rate);
     s.delay.assign(static_cast<std::size_t>(std::max(1, shifterLatency(s.shifter) - spectralLatency(s.spectral))), 0.f);
     s.spectralOut.assign(kMaxBlock, 0.f);
     s.block.assign(kMaxBlock, 0.f);
@@ -207,8 +211,12 @@ ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const
         s.warmth = a.next;
         s.presence = b.next;
         s.air = c.next;
+        shifted[i] = c.y;
+    }
+    runEffects(s.effects, s.tone.fx, s.tone.pitchHz, shifted);
+    for (std::size_t i = 0; i < n; ++i) {
         const float gain = fromGain + (toGain - fromGain) * static_cast<float>(i + 1) / static_cast<float>(n);
-        const float changed = softClip(c.y * gain);
+        const float changed = softClip(shifted[i] * gain);
         // Compare crossfades instead of switching, so it doesn't click.
         s.bypassMix = follow(s.bypassMix, bypassTarget, fade);
         out[i] = changed + (block[i] - changed) * s.bypassMix;

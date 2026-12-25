@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Gorgon",
+  "group": "female_monster",
+  "description": "Hissing, with something metallic underneath.",
+  "pitch_hz": 180.0,
+  "formant_scale": 1.05,
+  "breath": 0.5,
+  "tremor": 0.0,
+  "rasp": 0.4,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "metal_hz": 300.0,
+  "metal": 0.3,
+  "reverb": 0.3
+}

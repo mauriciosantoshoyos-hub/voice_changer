@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Zombie",
+  "group": "male_monster",
+  "description": "Groaning, breathy and falling apart.",
+  "pitch_hz": 85.0,
+  "formant_scale": 0.85,
+  "breath": 0.5,
+  "tremor": 0.6,
+  "rasp": 0.8,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": -4.0,
+  "output_db": 0.0,
+  "drive": 0.1
+}

@@ -16,6 +16,9 @@ struct ShiftControl {
     float breath = 0.f;        // 0..1, how much breath noise to add along the voice
     float tremor = 0.f;        // 0..1, a slow wobble of pitch (up to ±0.7 semitone) and level, around 5.5 Hz
     float rasp = 0.f;          // 0..1, how uneven each grain's timing and strength is: roughness
+    float robot = 0.f;         // 0..1, how far each grain's pitch is pulled to targetHz, flattening the melody
+    float growl = 0.f;         // 0..1, how much softer every second grain is: a rumble an octave down
+    float targetHz = 0.f;      // the Target Pitch, for robot
     float ownPitchHz = 150.f;  // the speaker's usual pitch; readings far from it are taken for errors
     // The pitch where marks are being made, when a whole-clip analysis already knows it (Render):
     // -1 means detect it live, 0 means no pitch here.

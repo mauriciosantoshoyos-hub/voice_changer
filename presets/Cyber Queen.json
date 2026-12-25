@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Cyber Queen",
+  "group": "female_robot",
+  "description": "Cold, commanding and electric.",
+  "pitch_hz": 180.0,
+  "formant_scale": 1.1,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.6,
+  "drive": 0.3,
+  "ring_hz": 80.0,
+  "ring_mix": 0.4
+}

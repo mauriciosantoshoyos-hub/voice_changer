@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Cyborg",
+  "group": "male_robot",
+  "description": "A man with a machine inside.",
+  "pitch_hz": 105.0,
+  "formant_scale": 0.95,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 0.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.3,
+  "ring_hz": 50.0,
+  "ring_mix": 0.3,
+  "drive": 0.2
+}

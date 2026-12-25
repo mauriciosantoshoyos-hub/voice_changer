@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Servant Bot",
+  "group": "male_robot",
+  "description": "Polite, flat and helpful.",
+  "pitch_hz": 140.0,
+  "formant_scale": 1.08,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": 2.0,
+  "air_db": 0.0,
+  "output_db": 0.0,
+  "robot": 0.8,
+  "vocoder": 0.6,
+  "reverb": 0.1
+}
