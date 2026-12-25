@@ -1,5 +1,11 @@
 # Spec review log
 
+## v0.2 (2026-12-25)
+
+- **What:** added the Guide (5.9), the `show_guide` setting, its tests and the glossary entry. First launch now uses Everyday Man's own Voice Settings, so it no longer shows as edited.
+- **Why:** M said the panel is small and asked for a tutorial, and asked whether they can talk and hear only the changed voice in their headset.
+- **Decided:** the Guide is a column beside the controls, shown at first; it covers every control, making a voice believable, recording, feedback and hearing only the changed voice.
+
 ## v0.1 (2026-12-25)
 
 - **What:** first spec, written together with the first build.

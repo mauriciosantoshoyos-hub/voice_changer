@@ -99,6 +99,7 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.presetName = readText(j, "preset");
     if (const auto it = j.find("voice"); it != j.end()) p.voice = readVoice(*it);
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
+    p.showGuide = readBool(j, "show_guide", d.showGuide);
     return sanitizePrefs(std::move(p));
 }
 
@@ -122,7 +123,8 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"recording_bits", p.recordingBits},
                     {"preset", p.presetName},
                     {"voice", dumpVoice(p.voice)},
-                    {"seen_headphone_hint", p.seenHeadphoneHint}};
+                    {"seen_headphone_hint", p.seenHeadphoneHint},
+                    {"show_guide", p.showGuide}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 

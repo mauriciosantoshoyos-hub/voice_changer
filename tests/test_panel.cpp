@@ -3,6 +3,7 @@
 #include "doctest.h"
 #include "gui/app.h"
 #include "gui/font_data.h"
+#include "gui/guide.h"
 #include "imgui.h"
 #include "presets/preset.h"
 
@@ -63,7 +64,12 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
         state.presets = {};
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
         state.presets = loadPresets(VC_SOURCE_PRESET_DIR, {});
+        state.prefs.showGuide = !state.prefs.showGuide;
     }
+    // A narrow window: the Guide takes the controls' place.
+    ImGui::GetIO().DisplaySize = ImVec2(700, 600);
+    state.prefs.showGuide = true;
+    for (int i = 0; i < 2; ++i) h.frame(state, host, makeTheme(true));
     CHECK(state.prefs.voice == UiPrefs{}.voice);  // drawing alone changes nothing
 }
 
@@ -103,4 +109,21 @@ TEST_CASE("panel: texts") {
     CHECK(semitoneText(std::exp2(-3.f / 12.f)) == "-3.0 semitones");
     CHECK(clockText(65.4) == "1:05");
     CHECK(clockText(-3.0) == "0:00");
+}
+
+TEST_CASE("guide: covers every control and the things beginners trip over") {
+    std::string all;
+    for (const GuideSection& s : guideSections()) {
+        CHECK(!s.title.empty());
+        CHECK(!s.lines.empty());
+        for (const std::string& line : s.lines) all += line + "\n";
+    }
+    for (const char* word : {"Pitch:", "Voice size:", "Breath:", "Warmth:", "Presence:", "Air:", "Gate:", "Level:", "Lower or Higher",
+                             "Learn my pitch", "Start over", "Find a voice", "Save:", "Save as:", "Revert:", "Delete:", "Record",
+                             "raw file", "changed file", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
+                             "A\u2212 and A+", "Light and Dark", "Ctrl R"}) {
+        CAPTURE(word);
+        CHECK(all.find(word) != std::string::npos);
+    }
+    CHECK(guideSections().front().openAtFirst);
 }

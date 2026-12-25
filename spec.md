@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.1
+# Voice Changer: Spec v0.2
 
 ## 1. Goal
 
@@ -135,9 +135,20 @@ A Preset is a name, a group, a description and these Voice Settings:
 - **Text size:** A− and A+ change it a point at a time (8 to 32), the number goes back to 16. Ctrl −, Ctrl + and Ctrl 0 do the same.
 - **Light and Dark** themes, chosen explicitly. Both, and the text size, are remembered.
 - **DPI:** the window and the text follow the desktop's Xft.dpi, or `VC_SCALE`.
-- **First launch:** Everyday Man is chosen, Listen is off, the window has the same apparent size on any display.
+- **First launch:** Everyday Man is chosen with its own Voice Settings, Listen is off, the Guide is shown, the window has the same apparent size on any display.
 
-### 5.9 voice-changer-render
+### 5.9 Guide
+
+A beginner's tour of the app, because the panel is small and its words are short.
+
+- **Where:** a column on the right, beside the controls. When the window is too narrow for both (under 52 ems after the Preset list), the Guide takes the controls' place until it is hidden.
+- **Guide** in the top bar shows and hides it. It is shown on first launch, and whether it shows is remembered.
+- **Sections,** each folding open on its own: Start here (open at first: five steps from headphones to the first Recording), Your voice, Choosing a voice, The knobs (every knob), Making it believable, Saving your own presets, Recording (raw and changed files, lined up), Listening and feedback, Hear only the changed voice, Settings and sound devices, When something is wrong.
+- **Hear only the changed voice:** Listen plays only the Changed Voice, never the microphone (Compare is the one exception). The section says to pick the headset as both devices in Settings, keep Compare off, turn off the headset's sidetone, and that some of one's real voice always reaches the ears through the head.
+- It uses the panel's text size and theme like everything else.
+- The text lives in `src/gui/guide.cpp` as plain data, so a test can check that every control is covered.
+
+### 5.10 voice-changer-render
 
 `voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32]`
 
@@ -154,7 +165,7 @@ Runs a WAV file (any channels, mixed to mono) through the Voice Chain and writes
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `seen_headphone_hint`. Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female` or `other`), `description`, and the fields in 5.4. Numbers are stored with two decimals.
 
@@ -171,12 +182,14 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; dropout counted; delay kept short; recording without an output device.
 - **Settings:** round trip; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
-- **Panel:** draws headless in both themes, with dialogs open, with and without Presets; edited detection; the control sent to the audio thread; texts.
+- **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with and without the Guide, and in a narrow window; edited detection; the control sent to the audio thread; texts.
+- **Guide:** every section has a title and text; every knob, button and term a beginner needs is mentioned; Start here is open at first.
 - **Not tested automatically:** a real microphone, real devices coming and going, listening quality by ear, the Guix build.
 
 ## 9. Milestones
 
-- **0.1 (this):** everything above.
+- **0.1:** everything above but the Guide.
+- **0.1.1 (this):** the Guide.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice; playing back the last Recording in the panel.
 
 ## 10. Parked
@@ -206,6 +219,7 @@ None right now.
 - **Compare** (bypass) passes the microphone through undelayed.
 - **No log files;** the status line is enough for now.
 - **Everyday Man** is the first Preset on first launch.
+- **The Guide is a column beside the controls,** shown at first and hidden with one button, rather than a separate window or a step-by-step tour: it can be read while trying things.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
@@ -217,6 +231,7 @@ None right now.
 - **Formant:** a resonance of the throat and mouth; where they lie tells a listener how big the speaker is.
 - **Formant Ratio:** how far the Shifter moves the Formants: Formant Scale ÷ Own Formant Scale.
 - **Formant Scale:** the size of a voice's throat and mouth as a number: 1.00 is an average adult man, about 1.17 an average adult woman. Shown as *Voice size*.
+- **Guide:** the column that explains the app to a beginner (5.9).
 - **Gate:** the step that turns quiet sound down, so background noise isn't changed into noise.
 - **Learn My Pitch:** the app listening to the speaker and keeping the Own Pitch up to date.
 - **Listen:** playing the Changed Voice on the output while speaking.

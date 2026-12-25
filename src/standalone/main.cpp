@@ -108,7 +108,9 @@ void reloadPresets(PanelState& panel, bool firstTime) {
         say(panel, "No presets found. The program's presets folder is missing: " + factoryPresetDir().string());
         return;
     }
-    if (!findPreset(panel.presets, panel.prefs.presetName)) {
+    const Preset* chosen = findPreset(panel.presets, panel.prefs.presetName);
+    if (chosen && firstTime) panel.prefs = withPreset(panel.prefs, *chosen);  // the default name, with its sound
+    if (!chosen) {
         // A deleted preset leaves its sound in use; the first start begins with a plain voice.
         if (firstTime || panel.prefs.presetName.empty()) panel.prefs = withPreset(panel.prefs, panel.presets.presets.front());
         else panel.prefs.presetName.clear();

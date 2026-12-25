@@ -192,8 +192,8 @@ void beginCard(const Style& s, const char* id, const char* title, CardKind kind,
     ImGui::PushStyleColor(ImGuiCol_ChildBg, c.fill);
     ImGui::PushStyleColor(ImGuiCol_Border, c.border);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, std::max(1.f, 0.06f * s.px));
-    ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding |
-                                                 (height <= 0.f ? ImGuiChildFlags_AutoResizeY : 0));
+    ImGui::BeginChild(id, ImVec2(0, std::max(height, 0.f)),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | (height == 0.f ? ImGuiChildFlags_AutoResizeY : 0));
     ImGui::PushFont(s.bold);
     ImGui::PushStyleColor(ImGuiCol_Text, c.title);
     ImGui::TextUnformatted(title);

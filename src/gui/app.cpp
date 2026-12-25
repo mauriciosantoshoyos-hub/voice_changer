@@ -2,6 +2,7 @@
 #include "gui/app.h"
 
 #include "core/files.h"
+#include "gui/guide.h"
 #include "gui/widgets.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -88,8 +89,12 @@ void drawTopBar(PanelState& state, const Style& s) {
     ImGui::TextUnformatted("Voice Changer");
     ImGui::PopFont();
     const float right = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
-    const float width = 21.f * s.px;
+    const float width = 24.5f * s.px;
     ImGui::SameLine(std::max(right - width, ImGui::GetCursorPosX() + s.px));
+    if (ui::button(s, "Guide", state.prefs.showGuide)) state.prefs.showGuide = !state.prefs.showGuide;
+    ui::hint(state.prefs.showGuide ? "Hide the Guide." : "Show the Guide: what every part of the app does, and how to "
+                                                         "make a voice sound real.");
+    ImGui::SameLine();
     if (ui::button(s, "A\u2212")) state.prefs = withFontChange(state.prefs, -1);
     ui::hint("Smaller text (Ctrl −)");
     ImGui::SameLine();
@@ -166,7 +171,9 @@ void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
     if (ui::button(s, "Higher", p.voiceType == VoiceType::Higher)) choose(VoiceType::Higher);
     ui::hint("A typical woman's voice. Starts from 210 Hz and a voice size of 1.17.");
 
-    ImGui::SameLine(0, 1.5f * s.px);
+    ui::flow(ImGui::CalcTextSize("Learn my pitch").x + 4.f * s.px);
+    ImGui::BeginGroup();
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Learn my pitch");
     ImGui::SameLine();
     if (ui::toggle(s, "learn", p.learnPitch)) {
@@ -175,7 +182,9 @@ void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
     }
     ui::hint("While on, the app listens to how high you usually speak and works out the shift from that. "
              "Turn it off to set your pitch by hand.");
-    ImGui::SameLine(0, 1.5f * s.px);
+    ImGui::EndGroup();
+    ui::flow(16.f * s.px);
+    ImGui::BeginGroup();
     if (p.learnPitch) {
         const float own = host.meters.ownPitchHz > 0.f ? host.meters.ownPitchHz : p.ownPitchHz;
         ImGui::AlignTextToFramePadding();
@@ -197,8 +206,9 @@ void drawOwnVoice(PanelState& state, const HostInfo& host, const Style& s) {
             ++state.learnReset;
         }
     }
+    ImGui::EndGroup();
     if (host.meters.heardPitchHz > 0.f) {
-        ImGui::SameLine(0, 1.5f * s.px);
+        ui::flow(7.f * s.px);
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("hearing %.0f Hz", static_cast<double>(host.meters.heardPitchHz));
     }
@@ -425,6 +435,45 @@ void drawDelete(PanelState& state, const Style& s) {
     ImGui::EndPopup();
 }
 
+/// Draw one line of the Guide: a paragraph, a bullet or a numbered step.
+void drawGuideLine(const std::string& line, const Style& s) {
+    const bool bullet = line.rfind("- ", 0) == 0;
+    const bool step = line.size() > 2 && std::isdigit(static_cast<unsigned char>(line[0])) && line[1] == '.';
+    if (!bullet && !step) {
+        ImGui::TextWrapped("%s", line.c_str());
+        return;
+    }
+    // A hanging indent, so wrapped lines start under the text and not under the mark.
+    const float indent = 1.2f * s.px;
+    ImGui::TextDisabled("%s", bullet ? "•" : line.substr(0, 2).c_str());
+    ImGui::SameLine(0, 0);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, indent - ImGui::GetItemRectSize().x));
+    ImGui::PushTextWrapPos(0.f);
+    ImGui::TextUnformatted(line.c_str() + (bullet ? 2 : 3));
+    ImGui::PopTextWrapPos();
+}
+
+void drawGuide(PanelState& state, const Style& s) {
+    ui::beginCard(s, "guide", "Guide", CardKind::Note, -1.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, s.theme.muted);
+    ImGui::TextWrapped("How to use Voice Changer. Hide it with Guide at the top.");
+    ImGui::PopStyleColor();
+    ImGui::BeginChild("guidetext", ImVec2(0, 0), ImGuiChildFlags_None);
+    for (const GuideSection& section : guideSections()) {
+        ImGui::PushFont(s.bold);
+        const bool open = ImGui::CollapsingHeader(section.title.c_str(), section.openAtFirst ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+        ImGui::PopFont();
+        if (!open) continue;
+        ImGui::Indent(0.3f * s.px);
+        for (const std::string& line : section.lines) drawGuideLine(line, s);
+        ImGui::Unindent(0.3f * s.px);
+        ImGui::Spacing();
+    }
+    ImGui::EndChild();
+    ui::endCard();
+    (void)state;
+}
+
 void drawStatus(const PanelState& state, const HostInfo& host) {
     if (!state.message.empty() && ImGui::GetTime() < state.messageUntil) {
         ImGui::TextUnformatted(state.message.c_str());
@@ -509,11 +558,24 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     drawPresetList(state, s);
     ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("right", ImVec2(0, -statusH), ImGuiChildFlags_None);
-    drawOwnVoice(state, host, s);
-    drawTargetVoice(state, host, s);
-    drawListenAndRecord(state, host, s);
-    ImGui::EndChild();
+    // The Guide sits beside the controls when there is room, and takes their place when there isn't.
+    const float rest = ImGui::GetContentRegionAvail().x;
+    const bool besides = rest >= 52.f * s.px;
+    const float guideW = besides ? std::min(26.f * s.px, 0.4f * rest) : rest;
+    if (!state.prefs.showGuide || besides) {
+        const float controlsW = state.prefs.showGuide ? rest - guideW - ImGui::GetStyle().ItemSpacing.x : 0.f;
+        ImGui::BeginChild("right", ImVec2(controlsW, -statusH), ImGuiChildFlags_None);
+        drawOwnVoice(state, host, s);
+        drawTargetVoice(state, host, s);
+        drawListenAndRecord(state, host, s);
+        ImGui::EndChild();
+        if (state.prefs.showGuide) ImGui::SameLine();
+    }
+    if (state.prefs.showGuide) {
+        ImGui::BeginChild("guidecolumn", ImVec2(guideW, -statusH), ImGuiChildFlags_None);
+        drawGuide(state, s);
+        ImGui::EndChild();
+    }
     drawStatus(state, host);
     drawSettings(state, host, s);
     drawSaveAs(state, s);

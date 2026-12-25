@@ -33,6 +33,7 @@ struct UiPrefs {
     std::string presetName = "Everyday Man";  // the Preset last chosen
     VoiceSettings voice;          // the Voice Settings in use, edits included
     bool seenHeadphoneHint = false;
+    bool showGuide = true;        // the Guide beside the controls; shown at first
 
     bool operator==(const UiPrefs&) const = default;
 };

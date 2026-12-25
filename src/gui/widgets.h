@@ -65,6 +65,7 @@ std::optional<float> knob(const Style& s, const KnobSpec& spec, float value);
 void meter(const Style& s, const char* label, float peak, float width);
 
 /// @brief Start a card: a rounded panel with a title. End it with endCard().
+/// @param height In pixels; 0 fits the contents, below 0 fills the rest of the column.
 void beginCard(const Style& s, const char* id, const char* title, CardKind kind, float height);
 void endCard();
 

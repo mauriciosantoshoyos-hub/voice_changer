@@ -44,6 +44,7 @@ target_link_libraries(vc_core PUBLIC Threads::Threads PRIVATE vc_warnings)
 add_library(vc_panel STATIC
   src/gui/app.cpp
   src/gui/font_data.cpp
+  src/gui/guide.cpp
   src/gui/theme.cpp
   src/gui/widgets.cpp
   third_party/imgui/imgui.cpp

@@ -18,6 +18,7 @@ TEST_CASE("prefs: survive being written and read") {
     p.presetName = "Narrator";
     p.voice.pitchHz = 98.f;
     p.seenHeadphoneHint = true;
+    p.showGuide = false;
     CHECK(parseUiPrefs(dumpUiPrefs(p)) == p);
 }
 
