@@ -68,3 +68,9 @@
 - **Changed:** the panel sleeps between frames (60 fps for a second after input, 30 fps otherwise, 5 fps while hidden) instead of relying on vsync; the buffer default is 512 (from 256), and old settings files with 256 move to 512; ui.json version 2.
 - **Why:** M's mouse, keyboard and other programs' sound lagged while the app ran, and only then. Measured under a virtual X screen with no vsync, v0.8's drawing loop kept about three of four cores busy; v0.9 uses under one there, nearly all of it software rendering. The voice processing itself uses 3 to 5% of one core.
 - **Decided:** keep vsync on as well, to avoid tearing; note in Sound devices that a Bluetooth headset mic can disturb a Bluetooth keyboard.
+
+## v0.9 → v0.10 (2026-12-25)
+
+- **Changed:** waveforms (small per file, large for the chosen one, click or drag to seek), a new Recordings layout (one block per Recording, rows with Group-colored tags), the Input Filters as a wrapping grid of blocks, Render several voices (picking in the list, worker threads at nice 10 leaving two cores free, Cancel), Export for tuning (.zip parts under 28 MB, half-rate 16-bit WAVs, a manifest).
+- **Why:** M asked for waveforms and a clearer Recordings section, the filters as a grid that stays horizontal per filter, and rendering with many voices to send samples for tuning.
+- **Decided:** waveforms scaled to each file's own peak; a batch uses each Preset as saved; no FLAC dependency, split into parts instead.

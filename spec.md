@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.9
+# Voice Changer: Spec v0.10
 
 ## 1. Goal
 
@@ -150,13 +150,15 @@ A Preset is a name, a group, a description and these Voice Settings:
 
 The *Recordings* box, under *Listen and record*, plays back what the app recorded.
 
-- **List:** every Track in the Recording Folder, one line each with its length: *Raw* (`<stamp>-raw.wav`), *Live: Preset* (`<stamp>-changed-<Preset>.wav`) and *Render: Preset* (`<stamp>-rendered-<Preset>.wav`, or `<stamp>-rendered-<Preset> (<render stamp>).wav` for a later Render of the same Preset). Newest Recording first; its Tracks sit together, raw, live, then Renders in the order they were made, and only the first shows the date and time. Files whose names don't follow these patterns are left out. (The first versions showed one line per Recording with Raw and Changed buttons; M asked for one line per file.)
+- **Layout** (M found the first list crowded and unclear): a slim bar on top (Select all box, how many are ticked, *Delete selected…*, *Refresh*); the list, one block per Recording with its date and time, its raw length and how many files, and under it one row per Track: checkbox, a tag (*Raw* grey, *Render* in its voice's Group color, *Live*), the voice's name ("Your voice" for raw), a small waveform and the length; then the chosen Track: its tag, name, time and peak level, a large waveform and *0:12 / 1:05*; then *Play*, *Delete…*, *Export for tuning*, *Render with …*, *Render N picked*; then Volume and the playing meter; then *Difference from*.
+- **Group colors:** Male blue, Female pink, Male Monster green, Female Monster purple, Male Robot teal, Female Robot amber, Other the text color; darker in the Light theme so they read on it.
+- **Waveforms:** each file's overview is its loudest sample in each of 1200 slices, worked out once on a worker thread, one file at a time, and kept, so the panel never waits ("reading…" shows meanwhile). Drawn on a dB scale against the file's own loudest peak (that peak fills the height, 40 dB below it is the centre line), so even a faint file shows its shape; its peak level shows as text beside the chosen file's name. The large waveform's playhead moves with playback; clicking or dragging it moves the playhead, and while playing seeks there. The small ones show the playhead on the chosen row.
+- **Files:** every Track in the Recording Folder: *Raw* (`<stamp>-raw.wav`), *Live: Preset* (`<stamp>-changed-<Preset>.wav`) and *Render: Preset* (`<stamp>-rendered-<Preset>.wav`, or `<stamp>-rendered-<Preset> (<render stamp>).wav` for a later Render of the same Preset). Newest Recording first; its Tracks sit together, raw, live, then Renders in the order they were made. Files whose names don't follow these patterns are left out. (The first versions showed one line per Recording with Raw and Changed buttons; M asked for one line per file.)
 - **When it updates:** at start, when a Recording is finished (it is then chosen), after a delete, when the Recording Folder changes, and on *Refresh*.
 - **Choose** a Track with a click; double-click plays it at once. When a Recording is finished, it is chosen.
-- **Checkboxes:** each line has one. *Select all* ticks every line, and turns into *Deselect all* once all are ticked. *Delete selected (N)…* deletes every ticked file, and a ticked Render's settings file, after one question that says how many files. Ticks of files that are gone are dropped.
+- **Checkboxes:** each row has one. The box in the top bar ticks every row, or none once all are ticked. *Delete selected…* deletes every ticked file, and a ticked Render's settings file, after one question that says how many files. Ticks of files that are gone are dropped.
 - **Difference from:** under the buttons, the Voice Difference (5.15) between the chosen Track and another, at first the raw Track of the same Recording, so it says how far the voice was changed. A list picks any other Track. Files are measured on a worker thread and remembered, so the panel never waits; "measuring…" shows meanwhile. The tooltip gives each trait.
-- **Play / Stop** (or Space): plays the chosen Track from the position bar. Stop leaves the bar where it was; Play goes on from there. At the end of the file the bar goes back to the start.
-- **Position bar:** shows where it is and how long it is; dragging jumps there.
+- **Play / Stop** (or Space): plays the chosen Track from the playhead. Stop leaves the playhead where it was; Play goes on from there. At the end of the file it goes back to the start.
 - **Volume** (`playback_db`, -40 to +12 dB, default 0): how loud Recordings play, without changing the files. It glides over one buffer, so moving it never clicks. A meter beside it shows the level after the volume.
 - **Listen is muted while a Recording plays,** so the live voice isn't heard over it. The live voice still runs and still records.
 - **Delete…** removes the chosen Track's file (and a Render's settings file), after asking. The Recording's other Tracks stay. Not while it plays.
@@ -244,6 +246,15 @@ A Render changes a saved Raw Recording afterwards, with any voice. M asked for i
 - **When done:** the status line says so, the list is read again and the new Track is chosen. A failure (the raw file can't be read, the disk is full) is said on the status line.
 - **voice-changer-render** (5.12) renders the same way by default; `--live` runs a file as the live app would.
 
+### 5.14.1 Render several voices
+
+M asked to render with many voices at once, up to all of them, and to send the results for tuning.
+
+- **Picking:** each voice in the list has a checkbox; a box on each Group's header picks or unpicks the whole Group (as far as the search shows it); a box at the top picks all or none, beside "N picked". Picked voices are remembered (`picked_voices`).
+- **Render N picked:** beside *Render with*, while any are picked; renders the chosen Recording's raw file with each picked Preset as saved (its own Voice Settings, not the knobs in use), named after it.
+- **Threads:** all but two of the computer's cores, at least one and at most four, each at nice 10, so the desktop, the live voice and other programs keep room (the lesson of v0.9). Each worker takes the next voice until none is left.
+- **Progress:** "Rendering N of M voices" on the bar. *Cancel* stops: finished Renders stay, the ones running save nothing, the rest don't start. At the end the status line says how many were rendered, stopped or failed.
+
 ### 5.15 Voice Difference
 
 A meter for how different two voices sound, from 0 to 10. M asked for it: the same audio scores 0, a little girl against an old man 10, a young man against an old man about 5; and every Preset should score at least 2 against every other.
@@ -283,7 +294,7 @@ Robot and monster sound, after the Tone filters, in this order. Each field is of
 
 ### 5.17 Input Filters
 
-The usual chain for recording a voice, in the Microphone stage, so the Raw Recording is clean and at a good level. M asked for "common voice track filters, like compressor, gain". They are part of the microphone, not of a Preset, and are kept in the settings across launches. They sit in a folding *Filters* section of the Microphone box, one group per stage: its switch and name on a line, then its knobs (the same knob as the Voice Settings, with the value and unit under it), dimmed while the stage is off. M asked for knobs because they are easier to read than sliders. Double-click puts a knob back.
+The usual chain for recording a voice, in the Microphone stage, so the Raw Recording is clean and at a good level. M asked for "common voice track filters, like compressor, gain". They are part of the microphone, not of a Preset, and are kept in the settings across launches. They sit in a folding *Filters* section of the Microphone box as a grid: one outlined block per stage, side by side while they fit and on the next row when the box is too narrow (M's ask); a stage's knobs split across rows only when that stage alone is wider than the box. Each block has its switch and name on a line, then its knobs (the same knob as the Voice Settings, with the value and unit under it), dimmed while the stage is off. M asked for knobs because they are easier to read than sliders. Double-click puts a knob back.
 
 | Stage | Fields (ui.json `input_filters`) | Default | What it does |
 |---|---|---|---|
@@ -299,6 +310,15 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 - **Switching** a stage glides: the high-pass crossfades over 10 ms, EQ gains and makeup glide to 0 dB, the de-esser and compressor let go at their release. With every stage off, the sound passes exactly as it came, only the Limiter's look-ahead (1 ms) late.
 - **Level:** with the defaults, speech from a -50 dBFS microphone with 12 dB of Mic Gain records at about -24 dBFS (measured on test speech), 25 dB louder than before v0.8.
 
+### 5.18 Export for tuning
+
+*Export for tuning* packs the chosen Recording's Tracks (raw, every Render, any Live) and each Render's settings file into .zip files in the Recording Folder, for M to send so the Presets can be tuned. Uploads allow 30 MB a file.
+
+- **Names:** `<now>-tuning-<Recording's stamp>.zip`; in several parts `…-part2of3.zip`.
+- **Size:** sound at 44.1 kHz or more is saved at half its rate (a 63-tap low-pass first) in 16 bits: a quarter of a 24-bit file, and still everything up to 11 kHz, more than the Voice Difference meter uses. Files are stored, not compressed (sound hardly compresses). Each .zip holds at most 28 MB; more makes more parts, in list order. A 12 s Recording with all 120 Renders makes about three.
+- **manifest.json** in the first part: the Recording, the time, and for each sound its file, kind, voice with Group, and sample rates.
+- Runs on a worker thread; the button reads *Exporting…* meanwhile. Errors (a file that can't be read, a full disk) say so on the status line; nothing half-written stays, because each .zip is written to a temporary file first.
+
 ## 6. Settings and saved files
 
 | File | Where | Format |
@@ -308,10 +328,11 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 | Factory Presets | `$VC_PRESET_DIR`, else `../share/voice_changer/presets` next to the program, else `../presets` | Preset file |
 | Recordings | the Recording Folder: `recording_dir`, else `$XDG_MUSIC_DIR/Voice Changer`, else `~/Music/Voice Changer` | WAV |
 | Render settings | next to each rendered WAV, same name with `.json` (5.14) | JSON |
+| Export for tuning | the Recording Folder, `<now>-tuning-<stamp>.zip` (5.18) | stored .zip of 16-bit WAVs and JSON |
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (2), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded). Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (2), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded), `picked_voices` (the names of the picked Presets). Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female`, `male_monster`, `female_monster`, `male_robot`, `female_robot` or `other`), `description`, and the fields in 5.5. Effect fields at 0 are left out of the file. Numbers are stored with two decimals.
 
@@ -334,6 +355,9 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **Voice Difference, no pitch:** a hiss is still compared, by colour, and counts as all noise.
 - **Tremor and Rasp:** Tremor wobbles the pitch by about ±0.7 semitone, Rasp makes the waveform differ from one period to the next, and neither moves the pitch overall.
 - **Render:** the whole-clip pitch follows the voice without octave errors or flicker; one steady gain reaches Auto Level's target and ignores pauses; the changed sound lines up with the raw one and hits the target pitch; stopping returns "stopped"; file names keep the raw timestamp, add the voice, and add the Render's time instead of overwriting; the file and its settings file are saved, a second Render beside it, a stopped one leaves nothing; a job runs on its own thread; the panel renders the chosen Recording's raw file and names an edited voice "(edited)".
+- **Waveforms:** each slice holds its loudest sample and the length is kept; short sounds get fewer slices; a column shows the loudest slice it covers at any width; the cache reads a file in the background, keeps it, forgets it, and marks an unreadable file.
+- **Render several voices:** a batch makes one file per voice on several threads, named after each; stopping at once leaves the rest stopped; workers leave two cores free, at least one, at most four.
+- **Export for tuning:** the standard CRC-32; a stored zip with its signatures and entry count; half rate keeps 1 kHz and removes 15 kHz; parts stay under the limit in order, an oversize entry alone; names; a Recording's files and settings in one zip that unzip reads, at 24 kHz; nothing to export is an error.
 - **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; scanning a folder and a missing one; the length from the header alone; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
 - **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
@@ -348,7 +372,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **0.1.2:** Playback, and the Guide folding to a strip.
 - **0.1.3:** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
 - **0.7:** Effects and the four monster and robot Groups.
-- **0.9 (this):** the panel paced so it never spins, and a 512-sample buffer by default.
+- **0.10 (this):** waveforms and the new Recordings layout, the Filters as a grid, Render several voices, Export for tuning.
+- **0.9:** the panel paced so it never spins, and a 512-sample buffer by default.
 - **0.8:** the Input Filters, the In and Recorded meters, and the Raw Recording saved after the Microphone stage.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
@@ -397,11 +422,17 @@ None right now.
 - **Monsters and robots are held apart within their own Group only** (at least 2), not against every other Preset: a female robot and a male robot shifted up can be near, and that is expected.
 - **Effects come after Tone and before Level**, so the soft limit catches anything an Effect makes louder.
 - **Formant Scale reaches 0.6 to 1.6** (from 0.75 to 1.4) for giants and tiny creatures.
+- **Waveforms are scaled to each file's own peak**, with the peak level as text, so a faint raw file still shows its shape and its level is still plain.
+- **A batch renders each picked Preset as saved**, not the knobs in use, because a batch is for comparing voices.
+- **Export stores half-rate 16-bit WAVs** in plain .zip files and splits at 28 MB, rather than adding a FLAC library: no new dependency, and any unzip tool reads them.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
 
 - **Voice Difference:** how different two voices sound, 0 to 10 (5.15).
+- **Waveform:** a picture of a file's loudness over time (5.7).
+- **Picked voices:** the Presets ticked in the list for Render several voices (5.14.1).
+- **Export for tuning:** .zip files of one Recording's Tracks, to send for tuning (5.18).
 - **Effect:** one of the robot and monster sound steps: Robot, Vocoder, Growl, Drive, Ring, Metal, Crush, Reverb (5.16).
 - **Group:** which list a Preset is in: Male, Female, Male Monster, Female Monster, Male Robot, Female Robot or Other.
 - **Robot:** the Effect that holds the pitch flat at the Target Pitch (5.3).

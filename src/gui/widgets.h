@@ -2,6 +2,7 @@
 // Controls drawn with Dear ImGui, after Synthia's: knobs, toggles, meters and cards.
 #pragma once
 
+#include "analysis/waveform.h"
 #include "gui/theme.h"
 #include "imgui.h"
 
@@ -63,6 +64,20 @@ std::optional<float> knob(const Style& s, const KnobSpec& spec, float value);
 /// @brief A level meter: a bar from -60 dB to 0 dB, red at the top.
 /// @param peak The level as a factor.
 void meter(const Style& s, const char* label, float peak, float width);
+
+/// @brief A waveform: the sound's peaks mirrored about a centre line, scaled to the file's own loudest peak,
+/// with a playhead.
+/// @param id      Unique within the window.
+/// @param wave    The overview to draw; null draws an empty frame that says it is still being read.
+/// @param size    In pixels.
+/// @param at      Where the playhead is, as a fraction of the length (0..1); below 0 for none.
+/// @param ink     The color of the waveform.
+/// @param seek    Whether clicking or dragging moves the playhead.
+/// @return The fraction clicked or dragged to, when `seek` is on.
+std::optional<double> waveform(const Style& s, const char* id, const WaveOverview* wave, ImVec2 size, double at, ImVec4 ink, bool seek);
+
+/// @brief A small rounded label, like a tag: `ink` text on a faint fill of the same color.
+void badge(const Style& s, const char* text, ImVec4 ink);
 
 /// @brief Start a card: a rounded panel with a title. End it with endCard().
 /// @param height In pixels; 0 fits the contents, below 0 fills the rest of the column.

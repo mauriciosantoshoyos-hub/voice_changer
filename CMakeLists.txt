@@ -24,6 +24,7 @@ find_package(Threads REQUIRED)
 
 add_library(vc_core STATIC
   src/analysis/meter_cache.cpp
+  src/analysis/waveform.cpp
   src/analysis/voice_meter.cpp
   src/core/files.cpp
   src/core/pacing.cpp
@@ -41,6 +42,7 @@ add_library(vc_core STATIC
   src/presets/preset.cpp
   src/tape/recorder.cpp
   src/tape/render.cpp
+  src/tape/export.cpp
   src/tape/render_job.cpp
   src/tape/takes.cpp
   src/tape/wav.cpp
@@ -80,6 +82,8 @@ add_executable(vc_tests
   tests/test_effects.cpp
   tests/test_input.cpp
   tests/test_pacing.cpp
+  tests/test_waveform.cpp
+  tests/test_export.cpp
   tests/test_engine.cpp
   tests/test_files.cpp
   tests/test_meter.cpp

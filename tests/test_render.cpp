@@ -130,7 +130,47 @@ TEST_CASE("render: a job runs on its own thread and hands back the file") {
     for (int i = 0; i < 500 && !job.done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     REQUIRE(job.done());
     CHECK(job.progress() == 1.f);
-    const Result<std::filesystem::path> file = job.finish();
-    REQUIRE(valueOf(file));
-    CHECK(std::filesystem::exists(*valueOf(file)));
+    const auto files = job.finish();
+    REQUIRE(files.size() == 1);
+    REQUIRE(valueOf(files[0]));
+    CHECK(std::filesystem::exists(*valueOf(files[0])));
+}
+
+TEST_CASE("render: a batch makes one file per voice on several threads, and stops when asked") {
+    test::TempDir dir;
+    writeSound(dir.path / "2026-12-25T104617-raw.wav", test::sine(150.f, kRate, 0.5f));
+    const Track raw = *parseTrack(dir.path / "2026-12-25T104617-raw.wav");
+    std::vector<RenderItem> items;
+    for (const char* name : {"Alto", "Ogre", "Classic Robot", "Tenor", "Siren"}) {
+        RenderSettings s = higherVoice();
+        s.preset = name;
+        items.push_back({raw, s});
+    }
+    RenderJob job(items, "2026-12-25T160000", 16, 3);
+    CHECK(job.total() == 5);
+    for (int i = 0; i < 1000 && !job.done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(job.done());
+    CHECK(job.progress() == doctest::Approx(1.f));
+    const auto files = job.finish();
+    REQUIRE(files.size() == 5);
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        REQUIRE(valueOf(files[i]));
+        CHECK(valueOf(files[i])->filename().string() == "2026-12-25T104617-rendered-" + items[i].settings.preset + ".wav");
+    }
+    // Stopped at once: nothing more is saved, and every item says it was stopped or finished.
+    std::vector<RenderItem> many(20, items[0]);
+    RenderJob stopped(many, "2026-12-25T170000", 16, 1);
+    stopped.stop();
+    for (int i = 0; i < 1000 && !stopped.done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(stopped.done());
+    int stops = 0;
+    for (const auto& r : stopped.finish()) stops += errorOf(r) && errorOf(r)->context == "stopped";
+    CHECK(stops >= 19);
+}
+
+TEST_CASE("render: a batch leaves two cores free, uses at least one and at most four") {
+    CHECK(renderWorkers(1) == 1);
+    CHECK(renderWorkers(2) == 1);
+    CHECK(renderWorkers(4) == 2);
+    CHECK(renderWorkers(16) == 4);
 }

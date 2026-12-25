@@ -163,17 +163,74 @@ bool matches(const Preset& p, const std::string& filter) {
     return lower(p.name).find(f) != std::string::npos || lower(p.description).find(f) != std::string::npos;
 }
 
+/// A checkbox no taller than a line of text, with an outline, so it shows on any background and lists stay
+/// compact. Returns whether it was clicked.
+bool outlinedCheckbox(const Style& s, const char* id, bool& on) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, 0.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, 0.07f * s.px));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    const bool clicked = ImGui::Checkbox(id, &on);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    return clicked;
+}
+
+/// The line over the voice list: pick every voice for Render picked, or none, and how many are picked.
+void drawPickBar(PanelState& state, const Style& s) {
+    std::set<std::string>& picked = state.prefs.pickedVoices;
+    const std::size_t total = state.presets.presets.size(), count = pickedPresets(state).size();
+    bool all = total > 0 && count == total;
+    if (outlinedCheckbox(s, "##pickall", all)) {
+        picked.clear();
+        if (all)
+            for (const Preset& p : state.presets.presets) picked.insert(p.name);
+    }
+    ui::hint(all ? "Deselect all voices." : "Select all voices, to render a recording with every one of them.");
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (count == 0) ImGui::TextDisabled("Pick voices to render");
+    else ImGui::Text("%zu picked", count);
+    ui::hint("Tick voices, or a whole group on its header, then press Render picked under Recordings.");
+}
+
 void drawPresetList(PanelState& state, const Style& s) {
     inputText("##filter", state.filter, ImGui::GetContentRegionAvail().x, "Find a voice");
+    drawPickBar(state, s);
     ImGui::BeginChild("presets", ImVec2(0, 0), ImGuiChildFlags_None);
+    std::set<std::string>& picked = state.prefs.pickedVoices;
     for (const PresetGroup group : kAllGroups) {
         const auto inGroup = [&](const Preset& p) { return p.group == group && matches(p, state.filter); };
         const auto count = std::count_if(state.presets.presets.begin(), state.presets.presets.end(), inGroup);
         if (count == 0) continue;
         const std::string title = std::string(groupTitle(group)) + " (" + std::to_string(count) + ")";
-        if (!ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) continue;
+        const bool open = ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
+        // A box on the header picks or unpicks the whole group, as far as the search shows it.
+        const auto pickedHere = std::count_if(state.presets.presets.begin(), state.presets.presets.end(),
+                                              [&](const Preset& p) { return inGroup(p) && picked.count(p.name); });
+        bool whole = pickedHere == count;
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+        ImGui::PushID(static_cast<int>(group));
+        if (outlinedCheckbox(s, "##pickgroup", whole)) {
+            for (const Preset& p : state.presets.presets)
+                if (inGroup(p)) {
+                    if (whole) picked.insert(p.name);
+                    else picked.erase(p.name);
+                }
+        }
+        ImGui::PopID();
+        ui::hint(whole ? "Unpick this whole group." : "Pick this whole group for Render picked.");
+        if (!open) continue;
         for (const Preset& p : state.presets.presets) {
             if (!inGroup(p)) continue;
+            ImGui::PushID(p.name.c_str());
+            bool tick = picked.count(p.name) > 0;
+            if (outlinedCheckbox(s, "##pick", tick)) {
+                if (tick) picked.insert(p.name);
+                else picked.erase(p.name);
+            }
+            ImGui::PopID();
+            ui::hint("Pick it for Render picked.");
+            ImGui::SameLine();
             const bool chosen = p.name == state.prefs.presetName;
             const std::string label = p.name + (p.origin == PresetOrigin::User ? "  \u25CF" : "");
             if (ImGui::Selectable((label + "##" + p.name).c_str(), chosen)) state.prefs = withPreset(state.prefs, p);
@@ -293,43 +350,85 @@ void filterStage(const Style& s, const char* id, const char* name, bool* on, flo
     }
 }
 
-/// A stage's knobs in a row that wraps, dimmed while the stage is off. Double-click a knob to put it back.
+/// A stage's knobs in one row, dimmed while the stage is off. They wrap only when the stage alone is wider
+/// than the box. Double-click a knob to put it back.
 void filterKnobs(const Style& s, bool on, std::initializer_list<std::pair<const ui::KnobSpec*, float*>> knobs) {
     ImGui::BeginDisabled(!on);
+    const float space = ImGui::GetStyle().ItemSpacing.x;
+    const float row = static_cast<float>(knobs.size()) * (ui::kKnobW * s.px + space) - space;
+    const bool fits = row <= ImGui::GetContentRegionAvail().x + 0.5f;
     bool first = true;
     for (const auto& [spec, field] : knobs) {
-        if (!first) ui::flow(ui::kKnobW * s.px);
+        if (!first) {
+            if (fits) ImGui::SameLine(0, space);
+            else ui::flow(ui::kKnobW * s.px);
+        }
         first = false;
         if (const auto changed = ui::knob(s, *spec, *field)) *field = *changed;
     }
     ImGui::EndDisabled();
 }
 
-/// The Input Filters, in a folding section of the Microphone box, one group per stage. See spec: Input Filters.
+/// The width one filter stage needs when its knobs sit in one row: the wider of its title and its knobs.
+float stageWidth(const Style& s, std::size_t knobs, float titleWidth) {
+    const float space = ImGui::GetStyle().ItemSpacing.x;
+    return std::max(titleWidth, static_cast<float>(knobs) * (ui::kKnobW * s.px + space) - space);
+}
+
+/// Start one filter stage as a block in the Filters grid: beside the last one when it fits, else on a new row.
+void beginStage(const Style& s, bool firstStage, float width) {
+    if (!firstStage) ui::flow(width + 2.f * ImGui::GetStyle().ItemSpacing.x);
+    ImGui::BeginGroup();
+}
+
+/// End a filter stage's block and outline it, so each stage reads as one thing.
+void endStage(const Style& s) {
+    ImGui::EndGroup();
+    const float pad = 0.25f * s.px;
+    const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+    ImGui::GetWindowDrawList()->AddRect(ImVec2(lo.x - pad, lo.y - pad), ImVec2(hi.x + pad, hi.y + pad),
+                                        packColor(s.theme.border), 0.3f * s.px);
+    ImGui::SameLine(0, 0);
+    ImGui::Dummy(ImVec2(pad, 0));  // room for the outline before the next block
+}
+
+/// The Input Filters, in a folding section of the Microphone box: a grid of blocks, one per stage, side by
+/// side while they fit and on the next row when the box is too narrow. See spec: Input Filters.
 /// @param open Whether the section is unfolded; kept in the settings, so it stays as the user left it.
 void drawFilters(FilterSettings& f, bool& open, const HostInfo& host, const Style& s) {
     ImGui::SetNextItemOpen(open, ImGuiCond_Always);
     open = ImGui::CollapsingHeader("Filters: high-pass, EQ, de-esser, compressor, limiter");
     if (!open) return;
+    const float title = 9.f * s.px;  // a switch, a name and a short readout
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.5f * s.px));
+    beginStage(s, true, stageWidth(s, 1, title));
     filterStage(s, "hp", "High-pass", &f.highPassOn, -1.f, "Removes rumble, handling noise and breath pops below its frequency.");
     filterKnobs(s, f.highPassOn, {{&kHighPassKnob, &f.highPassHz}});
-    ImGui::Separator();
+    endStage(s);
+    beginStage(s, false, stageWidth(s, 4, title));
     filterStage(s, "eq", "EQ", &f.eqOn, -1.f, "Shapes the tone of the recording: body, clarity and air. All at 0 dB changes nothing.");
     filterKnobs(s, f.eqOn, {{&kLowKnob, &f.lowDb}, {&kMidKnob, &f.midDb}, {&kMidHzKnob, &f.midHz}, {&kHighKnob, &f.highDb}});
-    ImGui::Separator();
+    endStage(s);
+    beginStage(s, false, stageWidth(s, 2, title + 6.f * s.px));
     filterStage(s, "deess", "De-esser", &f.deEssOn, host.meters.deEssDb, "Turns down loud \"s\" and \"sh\" sounds, and only them.");
     filterKnobs(s, f.deEssOn, {{&kDeEssKnob, &f.deEssThresholdDb}, {&kDeEssHzKnob, &f.deEssHz}});
-    ImGui::Separator();
+    endStage(s);
+    beginStage(s, false, stageWidth(s, 5, title + 6.f * s.px));
     filterStage(s, "comp", "Compressor", &f.compressorOn, host.meters.compressorDb,
                 "Evens out loud and quiet words, so the recording keeps a steady level.");
     filterKnobs(s, f.compressorOn, {{&kThresholdKnob, &f.thresholdDb}, {&kRatioKnob, &f.ratio}, {&kAttackKnob, &f.attackMs},
                                     {&kReleaseKnob, &f.releaseMs}, {&kMakeupKnob, &f.makeupDb}});
-    ImGui::Separator();
+    endStage(s);
+    beginStage(s, false, stageWidth(s, 1, title));
     filterStage(s, "fout", "Output", nullptr, -1.f, "The level of the filtered microphone, before the Limiter.");
     filterKnobs(s, true, {{&kFilterOutKnob, &f.outputDb}});
-    ImGui::Separator();
+    endStage(s);
+    beginStage(s, false, stageWidth(s, 0, title + 6.f * s.px));
     filterStage(s, "lim", "Limiter", &f.limiterOn, host.meters.limitingDb > 0.5f ? host.meters.limitingDb : -1.f,
                 "Keeps every peak under -1 dB, so nothing before it can make the recording distort. Best left on.");
+    endStage(s);
+    ImGui::PopStyleVar();
+    ImGui::NewLine();
 }
 
 void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
@@ -648,10 +747,12 @@ void drawDifference(PanelState& state, const HostInfo& host, const Style& s) {
 /// far a running Render is, with Stop.
 void drawRender(PanelState& state, const HostInfo& host, const Style& s) {
     if (host.rendering) {
-        if (ui::button(s, "Stop")) state.requests.stopRender = true;
-        ui::hint("Stop the Render. Nothing is saved.");
+        if (ui::button(s, "Cancel")) state.requests.stopRender = true;
+        ui::hint("Stop rendering. Renders already finished stay; the ones running are not saved.");
         ImGui::SameLine();
-        const std::string what = "Rendering " + host.renderingWhat;
+        const std::string what = host.renderTotal > 1
+                                     ? "Rendering " + std::to_string(host.renderDone) + " of " + std::to_string(host.renderTotal) + " voices"
+                                     : "Rendering " + host.renderingWhat;
         ImGui::ProgressBar(host.renderProgress, ImVec2(-1.f, 0.f), what.c_str());
         return;
     }
@@ -665,6 +766,204 @@ void drawRender(PanelState& state, const HostInfo& host, const Style& s) {
                    "\u201CRender: " + name + "\u201D. It works out your pitch and level from the whole recording first, "
                    "so it sounds cleaner than the live version. You can keep using the app meanwhile."
                  : std::string("This recording has no raw file to render from."));
+    const std::size_t picked = pickedPresets(state).size();
+    if (picked > 0) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!raw);
+        const std::string many = "Render " + std::to_string(picked) + " picked";
+        if (ui::button(s, many.c_str()) && raw) state.requests.renderPicked = raw->track;
+        ImGui::EndDisabled();
+        ui::hint("Render this recording's raw file with every voice ticked in the list, in the background. "
+                 "Your computer keeps two cores free for everything else.");
+    }
+}
+
+/// Choose the Track in `file`: the playhead goes to its start, and one that plays stops.
+void chooseTrack(PanelState& state, const HostInfo& host, const std::string& file) {
+    if (file == state.chosenTrack) return;
+    state.chosenTrack = file;
+    state.cursorSeconds = 0.0;
+    if (host.playing) state.requests.togglePlay = true;
+}
+
+/// The ink a Track is drawn in: muted for the raw file, the Group's color for a changed one.
+ImVec4 trackInk(const PanelState& state, const Style& s, const Track& t) {
+    if (t.kind == TrackKind::Raw) return s.theme.muted;
+    const Preset* p = findPreset(state.presets, t.preset);
+    return groupInk(s.theme, p ? p->group : PresetGroup::Other);
+}
+
+/// The slim bar over the list: tick all, how many are ticked, delete them, look again.
+void drawRecordingsToolbar(PanelState& state, const HostInfo& host, const Style& s) {
+    // Ticks of files that are gone count for nothing.
+    std::erase_if(state.ticked, [&](const std::string& f) { return !findTrack(state.tracks, f); });
+    bool all = !state.tracks.empty() && state.ticked.size() == state.tracks.size();
+    if (ImGui::Checkbox("##all", &all)) {
+        state.ticked.clear();
+        if (all)
+            for (const TrackRow& r : state.tracks) state.ticked.insert(r.track.file.string());
+    }
+    ui::hint(all ? "Deselect all: untick every file." : "Select all: tick every file, for Delete selected.");
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (state.ticked.empty()) ImGui::TextDisabled("Select all");
+    else ImGui::Text("%zu selected", state.ticked.size());
+    ImGui::SameLine();
+    ImGui::BeginDisabled(state.ticked.empty() || host.playing);
+    if (ui::litButton("Delete selected\u2026", !state.ticked.empty() && !host.playing, s.theme.danger, s.theme.onDanger))
+        state.askDeleteTicked = true;
+    ImGui::EndDisabled();
+    ui::hint("Delete every ticked file, and the settings files of ticked Renders. It asks first.");
+    const float refreshW = ImGui::CalcTextSize("Refresh").x + 2.f * ImGui::GetStyle().FramePadding.x;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - refreshW));
+    if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
+    ui::hint("Look for recordings again, for example after you moved files in the folder.");
+}
+
+/// One file of a Recording, as a row: tick, kind, name, a small waveform and its length. Click to choose it,
+/// double-click to play it.
+void drawTrackRow(PanelState& state, const HostInfo& host, const Style& s, const TrackRow& row) {
+    const Track& t = row.track;
+    const std::string file = t.file.string();
+    const bool chosen = file == state.chosenTrack;
+    ImGui::PushID(file.c_str());
+    const float x0 = ImGui::GetCursorPosX(), rowH = 1.6f * s.px;
+    const ImVec2 start = ImGui::GetCursorPos();
+    // The whole row is one selectable underneath, drawn first, so the parts on top stay clickable.
+    if (ImGui::Selectable("##row", chosen, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap, ImVec2(0, rowH))) {
+        chooseTrack(state, host, file);
+        if (ImGui::IsMouseDoubleClicked(0) && !host.playing) state.requests.togglePlay = true;
+    }
+    ImGui::SetCursorPos(ImVec2(x0 + 0.3f * s.px, start.y + (rowH - ImGui::GetFrameHeight()) * 0.5f));
+    bool tick = state.ticked.count(file) > 0;
+    // The list is drawn in the frame color, so the box gets an outline to show against it.
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, 0.07f * s.px));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    const bool flipped = ImGui::Checkbox("##tick", &tick);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (flipped) {
+        if (tick) state.ticked.insert(file);
+        else state.ticked.erase(file);
+    }
+    ui::hint("Tick it for Delete selected.");
+    ImGui::SameLine();
+    const ImVec4 ink = trackInk(state, s, t);
+    ui::badge(s, t.kind == TrackKind::Raw ? "Raw" : t.kind == TrackKind::Live ? "Live" : "Render", ink);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    const std::string name = t.kind == TrackKind::Raw ? std::string("Your voice") : t.preset + (t.renderedAt.empty() ? "" : " (" + takeTitle(t.renderedAt).substr(11) + ")");
+    ImGui::TextUnformatted(name.c_str());
+    // The small waveform and the length sit at the right edge, the same place on every row.
+    const float lengthW = 3.f * s.px, waveW = std::min(10.f * s.px, std::max(3.f * s.px, ImGui::GetContentRegionMax().x - 22.f * s.px));
+    const float right = ImGui::GetContentRegionMax().x;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - lengthW - waveW - ImGui::GetStyle().ItemSpacing.x));
+    const auto wave = host.waves.find(file);
+    ImGui::SetCursorPosY(start.y + 0.25f * s.px);
+    ui::waveform(s, "##mini", wave == host.waves.end() ? nullptr : wave->second.get(), ImVec2(waveW, rowH - 0.5f * s.px),
+                 chosen ? (host.playing ? host.playSeconds : state.cursorSeconds) / std::max(row.seconds, 1e-3) : -1.0, ink, false);
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(start.y + (rowH - ImGui::GetFrameHeight()) * 0.5f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", clockText(row.seconds).c_str());
+    ImGui::SetCursorPos(ImVec2(x0, start.y + rowH + 0.15f * s.px));
+    ImGui::PopID();
+}
+
+/// The list: one block per Recording, its date and time over its files.
+void drawRecordingList(PanelState& state, const HostInfo& host, const Style& s) {
+    const auto groups = recordingsOf(state.tracks);
+    const float rowH = 1.75f * s.px, headH = 1.6f * s.px;
+    float wanted = 0.f;
+    for (const auto& g : groups) wanted += headH + rowH * static_cast<float>(g.size()) + 0.5f * s.px;
+    const float height = std::min(wanted + ImGui::GetStyle().WindowPadding.y * 2.f, 18.f * s.px);
+    ImGui::BeginChild("tracks", ImVec2(0, height), ImGuiChildFlags_FrameStyle);
+    bool first = true;
+    for (const auto& group : groups) {
+        if (!first) ImGui::Dummy(ImVec2(0, 0.35f * s.px));
+        first = false;
+        const Track& head = group.front()->track;
+        ImGui::PushFont(s.bold);
+        ImGui::TextUnformatted(takeTitle(head.timestamp).c_str());
+        ImGui::PopFont();
+        const TrackRow* raw = nullptr;
+        for (const TrackRow* r : group)
+            if (r->track.kind == TrackKind::Raw) raw = r;
+        if (raw) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", clockText(raw->seconds).c_str());
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("\u00B7 %zu file%s", group.size(), group.size() == 1 ? "" : "s");
+        for (const TrackRow* r : group) drawTrackRow(state, host, s, *r);
+    }
+    ImGui::EndChild();
+}
+
+/// The chosen file: its name, a large waveform to click or drag to a place, and the time.
+void drawChosenTrack(PanelState& state, const HostInfo& host, const Style& s, const TrackRow* row) {
+    if (!row) {
+        ImGui::TextDisabled("Choose a file above to play it, render it or compare it.");
+        return;
+    }
+    const Track& t = row->track;
+    const ImVec4 ink = trackInk(state, s, t);
+    ui::badge(s, t.kind == TrackKind::Raw ? "Raw" : t.kind == TrackKind::Live ? "Live" : "Render", ink);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(t.kind == TrackKind::Raw ? "Your voice" : t.preset.c_str());
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", takeTitle(t.timestamp).c_str());
+    const auto wave = host.waves.find(t.file.string());
+    const WaveOverview* overview = wave == host.waves.end() ? nullptr : wave->second.get();
+    if (overview && overview->peak > 0.f) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("· peak %.0f dB", 20.0 * std::log10(static_cast<double>(overview->peak)));
+        ui::hint("The loudest moment of the file, below full scale. Speech recorded well peaks between -12 and -3 dB.");
+    }
+    const double length = host.playing ? host.playLength : row->seconds;
+    const double at = host.playing ? host.playSeconds : state.cursorSeconds;
+    const std::string time = clockText(at) + " / " + clockText(length);
+    const float timeW = ImGui::CalcTextSize(time.c_str()).x;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - timeW));
+    ImGui::TextUnformatted(time.c_str());
+    const auto moved = ui::waveform(s, "##big", overview,
+                                    ImVec2(ImGui::GetContentRegionAvail().x, 3.5f * s.px), length > 0.0 ? at / length : 0.0, ink, length > 0.0);
+    ui::hint("Click or drag to move the playhead.");
+    if (moved) {
+        state.cursorSeconds = *moved * length;
+        if (host.playing) state.requests.seekTo = state.cursorSeconds;
+    }
+}
+
+/// The buttons for the chosen file, then the playback volume and meter.
+void drawTransport(PanelState& state, const HostInfo& host, const Style& s, const TrackRow* row) {
+    ImGui::BeginDisabled(!row || !host.hasOutput);
+    if (ui::button(s, host.playing ? "\u25A0  Stop" : "\u25B6  Play", host.playing, ImVec2(6.f * s.px, 0))) state.requests.togglePlay = true;
+    ImGui::EndDisabled();
+    ui::hint(!host.hasOutput ? "There is nothing to play on. Choose headphones or speakers under Sound devices."
+                             : "Play the chosen file from the playhead (Space). Listen is muted while it plays.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!row || host.playing);
+    if (ui::litButton("Delete\u2026", row && !host.playing, s.theme.danger, s.theme.onDanger)) state.askDeleteTrack = true;
+    ImGui::EndDisabled();
+    ui::hint("Delete the chosen file. It asks first. The other files of the recording stay.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!row || host.exporting || host.rendering);
+    if (ui::button(s, host.exporting ? "Exporting\u2026" : "Export for tuning") && row) state.requests.exportRecording = row->track.timestamp;
+    ImGui::EndDisabled();
+    ui::hint("Pack this recording's raw file, every Render and their settings into .zip files in the Recording folder, "
+             "each under 30 MB, to send for tuning the voices. The sound is saved at half its rate to keep them small.");
+    ImGui::SameLine();
+    drawRender(state, host, s);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Volume");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(8.f * s.px);
+    ImGui::SliderFloat("##playbackdb", &state.prefs.playbackDb, -40.f, 12.f, "%+.0f dB");
+    ui::hint("How loud recordings play. It doesn't change the files. Ctrl-click to type a number.");
+    ImGui::SameLine();
+    ui::meter(s, "Playing", host.playbackPeak, std::max(4.f * s.px, ImGui::GetContentRegionAvail().x - 5.f * s.px));
 }
 
 void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
@@ -675,103 +974,13 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
         ui::endCard();
         return;
     }
-    const float rows = static_cast<float>(std::min<std::size_t>(state.tracks.size(), 8));
-    ImGui::BeginChild("tracks", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y),
-                      ImGuiChildFlags_FrameStyle);
-    std::string lastStamp;
-    for (const TrackRow& row : state.tracks) {
-        const Track& t = row.track;
-        const std::string file = t.file.string();
-        const bool chosen = file == state.chosenTrack;
-        ImGui::PushID(file.c_str());
-        // The Recording's time on its first Track only, so the files of one Recording read as a group.
-        const std::string when = t.timestamp == lastStamp ? std::string{} : takeTitle(t.timestamp);
-        lastStamp = t.timestamp;
-        const float x = ImGui::GetCursorPosX();
-        bool tick = state.ticked.count(file) > 0;
-        // A checkbox no taller than the text, so the list stays compact.
-        // The list is drawn in the frame color, so the box gets an outline to show against it.
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, 0.f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, 0.07f * s.px));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        const bool flipped = ImGui::Checkbox("##tick", &tick);
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
-        if (flipped) {
-            if (tick) state.ticked.insert(file);
-            else state.ticked.erase(file);
-        }
-        ImGui::SameLine();
-        if (ImGui::Selectable(when.empty() ? "##track" : when.c_str(), chosen,
-                              ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_SpanAllColumns)) {
-            if (!chosen) {
-                state.chosenTrack = file;
-                state.cursorSeconds = 0.0;
-                if (host.playing) state.requests.togglePlay = true;  // stop the one that played
-            }
-            if (ImGui::IsMouseDoubleClicked(0) && !host.playing) state.requests.togglePlay = true;
-        }
-        ImGui::SameLine(x + 12.5f * s.px);
-        if (t.kind == TrackKind::Raw) ImGui::TextDisabled("%s", trackLabel(t).c_str());
-        else ImGui::TextUnformatted(trackLabel(t).c_str());
-        ImGui::SameLine(std::max(x + 25.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
-        ImGui::TextDisabled("%s", clockText(row.seconds).c_str());
-        ImGui::PopID();
-    }
-    ImGui::EndChild();
-
+    drawRecordingsToolbar(state, host, s);
+    drawRecordingList(state, host, s);
+    ImGui::Dummy(ImVec2(0, 0.25f * s.px));
     const TrackRow* row = findTrack(state.tracks, state.chosenTrack);
-    ImGui::BeginDisabled(!row || !host.hasOutput);
-    if (ui::button(s, host.playing ? "\u25A0  Stop" : "\u25B6  Play", host.playing, ImVec2(6.f * s.px, 0))) state.requests.togglePlay = true;
-    ImGui::EndDisabled();
-    ui::hint(!host.hasOutput ? "There is nothing to play on. Choose headphones or speakers under Sound devices."
-                             : "Play the chosen track from the bar's position (Space). Listen is muted while it plays.");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!row || host.playing);
-    if (ui::litButton("Delete\u2026", row && !host.playing, s.theme.danger, s.theme.onDanger)) state.askDeleteTrack = true;
-    ImGui::EndDisabled();
-    ui::hint("Delete the chosen track's file. It asks first. The other files of the recording stay.");
-    ImGui::SameLine();
-    if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
-    ui::hint("Look for recordings again, for example after you moved files in the folder.");
-    // Ticks of files that are gone count for nothing.
-    std::erase_if(state.ticked, [&](const std::string& f) { return !findTrack(state.tracks, f); });
-    const bool allTicked = state.ticked.size() == state.tracks.size();
-    if (ui::button(s, allTicked ? "Deselect all" : "Select all")) {
-        state.ticked.clear();
-        if (!allTicked)
-            for (const TrackRow& r : state.tracks) state.ticked.insert(r.track.file.string());
-    }
-    ui::hint(allTicked ? "Untick every line." : "Tick every line, for Delete selected.");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(state.ticked.empty() || host.playing);
-    const std::string deleteLabel = format("Delete selected (%.0f)\u2026", static_cast<double>(state.ticked.size()));
-    if (ui::litButton(deleteLabel.c_str(), !state.ticked.empty() && !host.playing, s.theme.danger, s.theme.onDanger))
-        state.askDeleteTicked = true;
-    ImGui::EndDisabled();
-    ui::hint("Delete the files of every ticked line, and the settings files of ticked Renders. It asks first.");
-    drawRender(state, host, s);
+    drawChosenTrack(state, host, s, row);
+    drawTransport(state, host, s, row);
     drawDifference(state, host, s);
-    const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
-    const double at = host.playing ? host.playSeconds : state.cursorSeconds;
-    float position = static_cast<float>(at);
-    const std::string label = clockText(at) + " / " + clockText(length);
-    ImGui::SetNextItemWidth(-1.f);
-    ImGui::BeginDisabled(!row || length <= 0.0);
-    if (ImGui::SliderFloat("##position", &position, 0.f, static_cast<float>(std::max(length, 0.01)), label.c_str())) {
-        state.cursorSeconds = position;
-        if (host.playing) state.requests.seekTo = position;
-    }
-    ImGui::EndDisabled();
-    ui::hint("Drag to jump to another place.");
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Volume");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(8.f * s.px);
-    ImGui::SliderFloat("##playbackdb", &state.prefs.playbackDb, -40.f, 12.f, "%+.0f dB");
-    ui::hint("How loud recordings play. It doesn't change the files. Ctrl-click to type a number.");
-    // The meter's label and bar line up with the Voice meter above, so it gets a line of its own.
-    ui::meter(s, "Playing", host.playbackPeak, std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 16.f * s.px));
     ui::endCard();
 }
 
@@ -1064,6 +1273,40 @@ std::string semitoneText(float ratio) {
     const double semitones = 12.0 * std::log2(static_cast<double>(std::max(ratio, 1e-3f)));
     if (std::fabs(semitones) < 0.05) return "unchanged";
     return format("%+.1f semitones", semitones);
+}
+
+std::vector<const Preset*> pickedPresets(const PanelState& state) {
+    std::vector<const Preset*> out;
+    for (const Preset& p : state.presets.presets)
+        if (state.prefs.pickedVoices.count(p.name)) out.push_back(&p);
+    return out;
+}
+
+std::vector<std::vector<const TrackRow*>> recordingsOf(const std::vector<TrackRow>& rows) {
+    std::vector<std::vector<const TrackRow*>> out;
+    for (const TrackRow& r : rows) {
+        if (out.empty() || out.back().front()->track.timestamp != r.track.timestamp) out.emplace_back();
+        out.back().push_back(&r);
+    }
+    return out;
+}
+
+ImVec4 groupInk(const Theme& theme, PresetGroup group) {
+    const auto pick = [&]() -> ImVec4 {
+        switch (group) {
+            case PresetGroup::Male: return {0.40f, 0.60f, 0.98f, 1.f};
+            case PresetGroup::Female: return {0.95f, 0.45f, 0.65f, 1.f};
+            case PresetGroup::MaleMonster: return {0.40f, 0.78f, 0.40f, 1.f};
+            case PresetGroup::FemaleMonster: return {0.70f, 0.52f, 0.98f, 1.f};
+            case PresetGroup::MaleRobot: return {0.25f, 0.78f, 0.82f, 1.f};
+            case PresetGroup::FemaleRobot: return {0.96f, 0.68f, 0.28f, 1.f};
+            case PresetGroup::Other: break;
+        }
+        return theme.text;
+    };
+    const ImVec4 c = pick();
+    if (group == PresetGroup::Other || theme.dark) return c;
+    return {c.x * 0.6f, c.y * 0.6f, c.z * 0.6f, 1.f};  // darker, so it reads on a light background
 }
 
 std::string clockText(double seconds) {

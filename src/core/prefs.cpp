@@ -119,6 +119,9 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
     p.showGuide = readBool(j, "show_guide", d.showGuide);
     p.showFilters = readBool(j, "show_filters", d.showFilters);
+    if (const auto it = j.find("picked_voices"); it != j.end() && it->is_array())
+        for (const json& name : *it)
+            if (name.is_string()) p.pickedVoices.insert(name.get<std::string>());
     return sanitizePrefs(std::move(p));
 }
 
@@ -153,7 +156,8 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"voice_engine", p.engine == VoiceEngine::Spectral ? "spectral" : "grains"},
                     {"seen_headphone_hint", p.seenHeadphoneHint},
                     {"show_guide", p.showGuide},
-                    {"show_filters", p.showFilters}};
+                    {"show_filters", p.showFilters},
+                    {"picked_voices", p.pickedVoices}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 

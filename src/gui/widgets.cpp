@@ -173,7 +173,8 @@ void meter(const Style& s, const char* label, float peak, float width) {
     const Theme& t = s.theme;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(label);
-    ImGui::SameLine(4.f * s.px);
+    // The bars of meters stacked one under another line up, unless a label is too long for the column.
+    ImGui::SameLine(std::max(4.f * s.px, ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x));
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const ImVec2 size(width, 0.7f * s.px);
     const float y = p.y + (ImGui::GetFrameHeight() - size.y) * 0.5f;
@@ -185,6 +186,60 @@ void meter(const Style& s, const char* label, float peak, float width) {
     dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + size.x, y + size.y), packColor(t.graph), round);
     const ImVec4 color = db > -1.f ? t.record : db > -12.f ? t.accent : t.modulation;
     if (fill > 0.f) dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + size.x * fill, y + size.y), packColor(color), round);
+}
+
+std::optional<double> waveform(const Style& s, const char* id, const WaveOverview* wave, ImVec2 size, double at, ImVec4 ink, bool seek) {
+    const Theme& t = s.theme;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    std::optional<double> moved;
+    if (seek) {
+        ImGui::InvisibleButton(id, size);
+        if (ImGui::IsItemActive() && size.x > 0.f)
+            moved = std::clamp(static_cast<double>((ImGui::GetIO().MousePos.x - p.x) / size.x), 0.0, 1.0);
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    } else {
+        ImGui::Dummy(size);
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float round = std::min(0.25f * s.px, size.y * 0.3f);
+    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), packColor(t.graph), round);
+    const float mid = p.y + size.y * 0.5f, half = size.y * 0.5f - 1.f;
+    if (!wave) {
+        dl->AddLine(ImVec2(p.x + 2.f, mid), ImVec2(p.x + size.x - 2.f, mid), packColor(t.graphGrid));
+        if (size.y >= ImGui::GetTextLineHeight())
+            dl->AddText(ImVec2(p.x + 0.4f * s.px, mid - ImGui::GetTextLineHeight() * 0.5f), packColor(t.muted), "reading\u2026");
+        return moved;
+    }
+    // One column per one or two pixels; each shows the loudest peak it covers, on a dB scale against the
+    // file's own loudest peak, so a faint file still shows its shape: that peak fills the height, 40 dB
+    // below it is the centre line. How loud the file is shows as text where it matters.
+    const float top = wave->peak > 1e-6f ? 20.f * std::log10(wave->peak) : 0.f;
+    const float step = size.x > 300.f ? 1.f : 2.f;
+    const ImU32 color = packColor(ink);
+    for (float x = 0.f; x < size.x; x += step) {
+        const float peak = peakBetween(*wave, x / size.x, (x + step) / size.x);
+        const float db = peak > 1e-6f ? 20.f * std::log10(peak) : -120.f;
+        const float h = std::max(0.5f, half * std::clamp((db - top + 40.f) / 40.f, 0.f, 1.f));
+        dl->AddRectFilled(ImVec2(p.x + x, mid - h), ImVec2(p.x + x + std::max(1.f, step - 0.5f), mid + h), color);
+    }
+    if (at >= 0.0) {
+        const float x = p.x + static_cast<float>(std::clamp(at, 0.0, 1.0)) * size.x;
+        dl->AddLine(ImVec2(x, p.y), ImVec2(x, p.y + size.y), packColor(t.text), std::max(1.f, 0.1f * s.px));
+    }
+    return moved;
+}
+
+void badge(const Style& s, const char* text, ImVec4 ink) {
+    const ImVec2 pad(0.35f * s.px, 0.05f * s.px);
+    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    const ImVec2 size(textSize.x + 2.f * pad.x, std::min(ImGui::GetFrameHeight(), textSize.y + 2.f * pad.y));
+    const float y = (ImGui::GetFrameHeight() - size.y) * 0.5f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(size.x, ImGui::GetFrameHeight()));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec4 fill(ink.x, ink.y, ink.z, 0.18f);
+    dl->AddRectFilled(ImVec2(p.x, p.y + y), ImVec2(p.x + size.x, p.y + y + size.y), ImGui::ColorConvertFloat4ToU32(fill), size.y * 0.5f);
+    dl->AddText(ImVec2(p.x + pad.x, p.y + y + (size.y - textSize.y) * 0.5f), packColor(ink), text);
 }
 
 void beginCard(const Style& s, const char* id, const char* title, CardKind kind, float height) {

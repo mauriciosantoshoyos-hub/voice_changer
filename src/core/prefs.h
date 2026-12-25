@@ -5,6 +5,7 @@
 #include "dsp/voice.h"
 
 #include <filesystem>
+#include <set>
 #include <string>
 
 namespace vc {
@@ -41,6 +42,7 @@ struct UiPrefs {
     bool seenHeadphoneHint = false;
     bool showGuide = true;        // the Guide beside the controls; shown at first
     bool showFilters = false;     // the Input Filters unfolded in the Microphone box
+    std::set<std::string> pickedVoices;  // Presets ticked in the list, for Render picked
 
     bool operator==(const UiPrefs&) const = default;
 };

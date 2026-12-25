@@ -134,33 +134,42 @@ std::vector<GuideSection> guideSections() {
           "- Ctrl R starts and stops recording too.",
           "- Listen doesn't need to be on to record."}},
         {"Playing back recordings",
-         {"The Recordings box lists every file you recorded, newest first, each on its own line with its length. "
-          "The files of one recording sit together under its date and time:",
-          "- Raw: your microphone as it was.",
-          "- Live: the voice changed while you recorded, in recordings made by earlier versions of the app.",
-          "- Render: the voice changed afterwards from the raw file.",
-          "- Click a line to choose it, then press Play (or Space). Double-click plays it at once.",
-          "- Drag the bar to jump to another place.",
+         {"The Recordings box shows each recording as a block: its date and time, its length, and its files under "
+          "it, one row each with a small waveform and its length. Newest first.",
+          "- Raw (grey): your own voice, as recorded.",
+          "- Render (coloured by the voice's group: blue men, pink women, green male monsters, purple female "
+          "monsters, teal male robots, amber female robots): the voice changed afterwards. Live: changed while "
+          "recording, in recordings from earlier versions.",
+          "- Click a row to choose it, then press Play (or Space). Double-click plays it at once.",
+          "- The large waveform shows the chosen file, scaled to its own loudest moment, with its peak level beside "
+          "its name. Click or drag the waveform to move the playhead.",
           "- Volume sets how loud recordings play, and the bar beside it shows their level. It doesn't change the "
           "files.",
           "- Listen is muted while a recording plays, so you don't hear yourself over it.",
-          "- Delete removes the chosen line's file. It asks first; the recording's other files stay.",
-          "- Tick the boxes to delete several files at once with Delete selected. Select all ticks every line.",
-          "- Difference from shows how different the chosen line sounds from another one, 0 to 10: 0 is the same, "
+          "- Delete removes the chosen file. It asks first; the recording's other files stay.",
+          "- Tick the boxes to delete several files at once with Delete selected. The box at the top is Select all.",
+          "- Difference from shows how different the chosen file sounds from another one, 0 to 10: 0 is the same, "
           "about 5 a young man against an old one, 10 a little girl against an old man. At first it compares with "
           "the recording's raw file, so it shows how far your voice was changed. Hover for the details.",
           "- Refresh looks again, for example after you moved files in the folder."}},
         {"Rendering a recording again",
          {"Render changes a recording's raw file afterwards, with any voice. It sounds cleaner than the live "
           "version: knowing the whole recording, it finds your pitch and level more surely and makes fewer glitches.",
-          "1. Choose any line of the recording under Recordings.",
+          "1. Choose any file of the recording under Recordings.",
           "2. Choose a voice on the left, and change its knobs if you like.",
-          "3. Press Render with, which names the voice. A bar shows how far it is; Stop throws it away.",
-          "- The result appears under the recording as Render: and the voice's name, and is chosen, ready to play.",
+          "3. Press Render with, which names the voice. A bar shows how far it is; Cancel throws it away.",
+          "- Many voices at once: tick voices in the list on the left, or a whole group with the box on its header, "
+          "or all of them with the box at the top. Then press Render N picked. They render in the background at "
+          "low priority, leaving two of your computer's cores free; Cancel keeps the ones already finished.",
+          "- The result appears under the recording with the voice's name, and a single Render is chosen, ready "
+          "to play.",
           "- Its file keeps the recording's date and time and adds the voice's name. Rendering the same voice "
           "again adds the time of the new Render instead of replacing the old one. An edited voice is called, "
           "for example, Alto (edited).",
           "- Next to each Render, a small .json file keeps the exact settings, so it can be made again.",
+          "- Export for tuning packs the chosen recording's raw file, every Render and their settings into .zip "
+          "files in the Recording folder, each under 30 MB, at half the sample rate, ready to send for tuning "
+          "the voices. Long recordings with many Renders need several files.",
           "- Listen and Record keep working while it renders."}},
         {"Listening and feedback",
          {"Listen plays the changed voice in your headphones while you speak. Always use headphones: speakers feed "

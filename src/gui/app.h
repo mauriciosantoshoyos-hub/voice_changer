@@ -8,8 +8,11 @@
 #include "gui/theme.h"
 #include "presets/preset.h"
 #include "analysis/voice_meter.h"
+#include "analysis/waveform.h"
 #include "tape/takes.h"
 
+#include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -40,10 +43,14 @@ struct HostInfo {
     bool rendering = false;         // a Render runs
     float renderProgress = 0.f;     // how much of it is done, 0..1
     std::string renderingWhat;      // what it makes, as the list will name it
+    int renderDone = 0, renderTotal = 0;  // how many Renders of the batch are finished, of how many
+    bool exporting = false;         // an Export for tuning is being written
     // The Voice Difference between the chosen Track and the one it is compared with; empty while measuring.
     std::optional<VoiceDifference> difference;
     double recordSeconds = 0.0;
     std::string recordingDir;
+    // Waveform overviews of the listed files, by file; a file without one is still being read.
+    std::map<std::string, std::shared_ptr<const WaveOverview>> waves;
 };
 
 /// @brief One line of the Recordings list: one playable file.
@@ -60,6 +67,8 @@ struct PanelRequests {
     std::optional<Track> deleteTrack;
     std::vector<Track> deleteTracks;  // Delete selected: every ticked Track
     std::optional<Track> render;     // render this raw Track with the voice in use (see renderName())
+    std::optional<Track> renderPicked;  // render this raw Track with every picked Preset
+    std::string exportRecording;     // pack this Recording (its timestamp) into .zip files for tuning
     bool stopRender = false;
     bool toggleRecording = false;
     bool reloadPresets = false;
@@ -137,6 +146,15 @@ const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& 
 
 /// @brief Return a time in seconds as minutes and seconds, such as "1:05".
 std::string clockText(double seconds);
+
+/// @brief Return the Tracks grouped by Recording, in list order: each inner list is one Recording's files.
+std::vector<std::vector<const TrackRow*>> recordingsOf(const std::vector<TrackRow>& rows);
+
+/// @brief Return the Presets picked for Render picked that still exist, in list order.
+std::vector<const Preset*> pickedPresets(const PanelState& state);
+
+/// @brief Return the color that marks a Group: the same hue in both themes, darker in the light one.
+ImVec4 groupInk(const Theme& theme, PresetGroup group);
 
 /// @brief Draw the panel and change `state` by what the user did.
 void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, const Fonts& fonts);

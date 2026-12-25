@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The program: a window, the sound card and the Recorder around the Engine and the panel.
 #include "analysis/meter_cache.h"
+#include "analysis/waveform.h"
 #include "core/files.h"
 #include "core/pacing.h"
 #include "core/prefs.h"
@@ -11,6 +12,7 @@
 #include "presets/preset.h"
 #include "standalone/audio_io.h"
 #include "standalone/display_scale.h"
+#include "tape/export.h"
 #include "tape/recorder.h"
 #include "tape/render_job.h"
 #include "tape/takes.h"
@@ -29,8 +31,11 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <future>
+#include <map>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -167,26 +172,75 @@ void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
 /// Start a Render when the panel asks for one, stop it when asked, and take its result when it's done:
 /// the new file is chosen in the list, or the status line says why there is none.
 void handleRender(PanelState& panel, std::unique_ptr<RenderJob>& job) {
+    const std::string now = fileTimestamp(std::chrono::system_clock::now(), true);
+    const float ownScale = typicalVoice(panel.prefs.voiceType).formantScale;
     if (panel.requests.render && !job) {
-        const RenderSettings settings{renderName(panel), panel.prefs.voice, panel.prefs.engine,
-                                      typicalVoice(panel.prefs.voiceType).formantScale, panel.prefs.mic.gateDb};
-        job = std::make_unique<RenderJob>(*panel.requests.render, settings,
-                                          fileTimestamp(std::chrono::system_clock::now(), true), panel.prefs.recordingBits);
+        const RenderSettings settings{renderName(panel), panel.prefs.voice, panel.prefs.engine, ownScale, panel.prefs.mic.gateDb};
+        job = std::make_unique<RenderJob>(*panel.requests.render, settings, now, panel.prefs.recordingBits);
+    }
+    if (panel.requests.renderPicked && !job) {
+        std::vector<RenderItem> items;
+        for (const Preset* p : pickedPresets(panel))
+            items.push_back({*panel.requests.renderPicked, RenderSettings{p->name, p->voice, panel.prefs.engine, ownScale, panel.prefs.mic.gateDb}});
+        if (!items.empty())
+            job = std::make_unique<RenderJob>(std::move(items), now, panel.prefs.recordingBits,
+                                              renderWorkers(std::thread::hardware_concurrency()));
     }
     if (job && panel.requests.stopRender) job->stop();
     if (!job || !job->done()) return;
-    const Result<std::filesystem::path> made = job->finish();
-    if (const std::filesystem::path* file = valueOf(made)) {
-        say(panel, "Rendered \u201C" + job->settings().preset + "\u201D from " + takeTitle(job->raw().timestamp));
-        rescanTakes(panel);
-        panel.chosenTrack = file->string();
+    const std::vector<Result<std::filesystem::path>> made = job->finish();
+    int saved = 0, stopped = 0;
+    std::string failure;
+    for (const auto& r : made) {
+        if (valueOf(r)) ++saved;
+        else if (errorOf(r)->context == "stopped") ++stopped;
+        else failure = describe(*errorOf(r));
+    }
+    rescanTakes(panel);
+    if (made.size() == 1 && saved == 1) {
+        say(panel, "Rendered \u201C" + job->items().front().settings.preset + "\u201D from " + takeTitle(job->items().front().raw.timestamp));
+        panel.chosenTrack = valueOf(made.front())->string();
         panel.cursorSeconds = 0.0;
-    } else if (errorOf(made)->context == "stopped") {
+    } else if (made.size() == 1 && stopped == 1) {
         say(panel, "The Render was stopped; nothing was saved.");
+    } else if (made.size() == 1) {
+        say(panel, "The Render failed: " + failure);
     } else {
-        say(panel, "The Render failed: " + describe(*errorOf(made)));
+        std::string text = "Rendered " + std::to_string(saved) + " of " + std::to_string(made.size()) + " voices";
+        if (stopped > 0) text += "; " + std::to_string(stopped) + " stopped";
+        if (!failure.empty()) text += "; one failed: " + failure;
+        say(panel, text);
     }
     job.reset();
+}
+
+/// Start an Export for tuning when asked, and say where it went when it is done.
+void handleExport(PanelState& panel, std::future<Result<std::vector<std::filesystem::path>>>& job) {
+    if (!panel.requests.exportRecording.empty() && !job.valid()) {
+        std::vector<Track> tracks;
+        for (const TrackRow& r : panel.tracks)
+            if (r.track.timestamp == panel.requests.exportRecording) tracks.push_back(r.track);
+        std::map<std::string, std::string> groups;  // each Render's voice and its Group, for the manifest
+        for (const Track& t : tracks)
+            if (const Preset* p = findPreset(panel.presets, t.preset)) groups[t.preset] = p->name + " (" + groupName(p->group) + ")";
+        const std::filesystem::path folder = recordingDir(panel.prefs);
+        const std::string now = fileTimestamp(std::chrono::system_clock::now(), true);
+        job = std::async(std::launch::async, [tracks, folder, now, groups] {
+            return exportForTuning(tracks, folder, now, [&groups](const Track& t) {
+                const auto it = groups.find(t.preset);
+                return it == groups.end() ? t.preset : it->second;
+            });
+        });
+    }
+    if (!job.valid() || job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    const auto written = job.get();
+    if (const auto* files = valueOf(written)) {
+        say(panel, files->size() == 1 ? "Exported " + files->front().filename().string()
+                                      : "Exported " + std::to_string(files->size()) + " files, each under 30 MB: " +
+                                            files->front().filename().string() + " and the rest");
+    } else {
+        say(panel, "The export failed: " + describe(*errorOf(written)));
+    }
 }
 
 /// Load the Presets, and choose the first one when the chosen one is gone. Reports unreadable files.
@@ -252,8 +306,10 @@ int run(const std::string& presetName) {
     rescanTakes(panel);
     std::string scannedDir = recordingDir(panel.prefs).string();
     bool wasPlaying = false;
-    std::unique_ptr<RenderJob> renderJob;  // at most one Render at a time
+    std::unique_ptr<RenderJob> renderJob;  // at most one Render or batch of Renders at a time
+    std::future<Result<std::vector<std::filesystem::path>>> exportJob;  // an Export for tuning
     MeterCache meter;                      // the Voice Difference meter's measurements
+    WaveCache waves;                       // the listed files' waveform overviews
     ChainControl sent{};
     bool sentAny = false;
     double changedAt = 0.0;
@@ -287,10 +343,17 @@ int run(const std::string& presetName) {
             scannedDir = recordingDir(panel.prefs).string();
             panel.requests.rescanTakes = true;
         }
-        if (panel.requests.deleteTrack) meter.forget(panel.requests.deleteTrack->file);
-        for (const Track& t : panel.requests.deleteTracks) meter.forget(t.file);
+        if (panel.requests.deleteTrack) {
+            meter.forget(panel.requests.deleteTrack->file);
+            waves.forget(panel.requests.deleteTrack->file);
+        }
+        for (const Track& t : panel.requests.deleteTracks) {
+            meter.forget(t.file);
+            waves.forget(t.file);
+        }
         handlePlayback(panel, engine.player(), wasPlaying);
         handleRender(panel, renderJob);
+        handleExport(panel, exportJob);
         if (panel.requests.reloadPresets) reloadPresets(panel, false);
         if (panel.requests.refreshDevices) {
             host.inputs = AudioIo::devices(true);
@@ -358,9 +421,15 @@ int run(const std::string& presetName) {
         host.playbackPeak = engine.player().peak();
         host.rendering = renderJob != nullptr;
         host.renderProgress = renderJob ? renderJob->progress() : 0.f;
-        host.renderingWhat = renderJob ? renderJob->settings().preset : std::string{};
+        host.renderingWhat = renderJob ? renderJob->items().front().settings.preset : std::string{};
+        host.renderDone = renderJob ? renderJob->finished() : 0;
+        host.renderTotal = renderJob ? renderJob->total() : 0;
+        host.exporting = exportJob.valid();
         const std::string against = comparisonFile(panel);
         host.difference = against.empty() ? std::nullopt : meter.difference(against, panel.chosenTrack);
+        host.waves.clear();
+        for (const TrackRow& r : panel.tracks)
+            if (auto w = waves.get(r.track.file)) host.waves[r.track.file.string()] = std::move(w);
         applied = panel.prefs;
 
         ImGui_ImplOpenGL3_NewFrame();

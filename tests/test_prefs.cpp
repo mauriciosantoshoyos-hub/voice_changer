@@ -24,6 +24,7 @@ TEST_CASE("prefs: survive being written and read") {
     p.seenHeadphoneHint = true;
     p.showGuide = false;
     p.showFilters = true;
+    p.pickedVoices = {"Ogre", "Alto", "Classic Robot"};
     p.mic.gainDb = 12.f;
     p.mic.autoLevel = false;
     p.mic.gateDb = -50.f;

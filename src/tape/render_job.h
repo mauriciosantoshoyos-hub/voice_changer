@@ -8,39 +8,60 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace vc {
 
-/// @brief One Render running on its own thread, so the panel and the live voice never wait for it.
+/// @brief One Render to make: a raw Track and the voice to change it with.
+struct RenderItem {
+    Track raw;
+    RenderSettings settings;
+};
+
+/// @brief Return how many worker threads a batch of Renders uses on a computer with `cores` cores: all but
+/// two, at least one and at most four, so the desktop, the live voice and other programs always have room.
+int renderWorkers(unsigned cores);
+
+/// @brief Renders running on worker threads at low priority, so the panel, the live voice and the rest of
+/// the desktop never wait for them. One Render is a batch of one. See spec: Render, several voices.
 ///
-/// A plain stateful object (coding-style: shell). The main thread starts it, reads progress(), and
-/// takes the result with finish() once done() says so. Destroying it stops the Render and waits.
+/// A plain stateful object (coding-style: shell). The main thread starts it, reads progress(), and takes
+/// the results with finish() once done() says so. Destroying it stops the Renders and waits.
 class RenderJob {
 public:
-    /// @brief Start rendering `raw` with `settings`. See renderTrack() for the other parameters.
+    /// @brief Start rendering every item. See renderTrack() for `now` and `bits`.
+    /// @param workers How many threads to use; see renderWorkers().
+    RenderJob(std::vector<RenderItem> items, std::string now, int bits, int workers);
+    /// @brief Start one Render on one thread.
     RenderJob(Track raw, RenderSettings settings, std::string now, int bits);
     RenderJob(const RenderJob&) = delete;
     RenderJob& operator=(const RenderJob&) = delete;
     ~RenderJob();
 
-    /// @brief How much is done, 0..1.
-    float progress() const { return progress_.load(); }
-    /// @brief Whether the Render has finished, been stopped, or failed.
-    bool done() const { return done_.load(std::memory_order_acquire); }
-    /// @brief Ask the Render to stop soon. done() turns true once it has.
+    /// @brief How much of the whole batch is done, 0..1.
+    float progress() const;
+    /// @brief How many Renders have finished, failed or been stopped.
+    int finished() const { return finished_.load(); }
+    int total() const { return static_cast<int>(items_.size()); }
+    /// @brief Whether every Render has finished, been stopped, or failed.
+    bool done() const { return finished_.load(std::memory_order_acquire) == total(); }
+    /// @brief Ask the Renders to stop soon. done() turns true once they have; started files aren't saved.
     void stop() { stop_ = true; }
-    /// @brief Wait for the thread and return the rendered file or why there is none.
-    Result<std::filesystem::path> finish();
-    const RenderSettings& settings() const { return settings_; }
-    const Track& raw() const { return raw_; }
+    /// @brief Wait for the threads and return each Render's file or why there is none, in item order.
+    std::vector<Result<std::filesystem::path>> finish();
+    /// @brief What the batch renders, in order.
+    const std::vector<RenderItem>& items() const { return items_; }
 
 private:
-    Track raw_;
-    RenderSettings settings_;
-    std::atomic<float> progress_{0.f};
-    std::atomic<bool> stop_{false}, done_{false};
-    std::optional<Result<std::filesystem::path>> result_;  // written by the thread before done_
-    std::thread thread_;
+    /// Take the next item and render it, until none is left or the batch is stopped. Runs on a worker.
+    void work(const std::string& now, int bits);
+
+    std::vector<RenderItem> items_;
+    std::unique_ptr<std::atomic<float>[]> progress_;  // each item's, 0..1
+    std::vector<std::optional<Result<std::filesystem::path>>> results_;  // each written by one worker before finished_
+    std::atomic<int> next_{0}, finished_{0};
+    std::atomic<bool> stop_{false};
+    std::vector<std::thread> threads_;
 };
 
 }  // namespace vc

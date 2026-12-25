@@ -152,9 +152,9 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
     for (const char* word : {"Pitch:", "Voice size:", "Breath:", "Warmth:", "Presence:", "Air:", "Gate:", "Level:", "Lower or Higher",
                              "Learn my pitch", "Start over", "Find a voice", "Save:", "Save as:", "Revert:", "Delete:", "Record",
                              "raw file", "Render with", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
-                             "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
+                             "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "drag the waveform",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
-                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from",
+                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from", "Render N picked", "Cancel", "Export for tuning", "30 MB", "whole group",
                              "Recorded:", "High-pass:", "EQ:", "De-esser:", "Compressor:", "Threshold", "Ratio", "Attack", "Release", "Makeup",
                              "Robot:", "Vocoder:", "Ring Hz", "Metal Hz", "Bits", "Crush:", "Growl", "Drive:", "Reverb:", "monsters", "robots"}) {
         CAPTURE(word);
