@@ -87,7 +87,7 @@ void Engine::processBlock(std::span<const float> in, std::span<float> out) {
         return;
     }
     const ChainReport r = runChain(*chain_, control_, in, out);
-    recorder_.capture(in, out, chainLatency(*chain_));
+    recorder_.capture(in);
     inputPeak_ = decayed(inputPeak_.load(std::memory_order_relaxed), r.inputPeak);
     outputPeak_ = decayed(outputPeak_.load(std::memory_order_relaxed), r.outputPeak);
     micPeak_ = decayed(micPeak_.load(std::memory_order_relaxed), r.micPeak);

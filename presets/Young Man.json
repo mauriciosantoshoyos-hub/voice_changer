@@ -3,11 +3,13 @@
   "name": "Young Man",
   "group": "male",
   "description": "Late teens to early twenties: lighter and less chesty.",
-  "pitch_hz": 132,
+  "pitch_hz": 140.0,
   "formant_scale": 1.04,
   "breath": 0.05,
-  "warmth_db": -1,
-  "presence_db": 1,
-  "air_db": 1,
-  "output_db": 0
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": -1.0,
+  "presence_db": 1.0,
+  "air_db": 1.5,
+  "output_db": 0.0
 }

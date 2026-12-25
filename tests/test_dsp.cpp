@@ -410,3 +410,53 @@ TEST_CASE("pitch: the Shifter keeps the voice through two missed readings") {
     takeShifterReading(s, c, 0.f);
     CHECK(s.period == 0.f);
 }
+
+namespace {
+
+/// The pitch every 5 ms through `sound`, voiced readings only.
+std::vector<float> pitchTrackOf(std::span<const float> sound, float rate) {
+    const std::size_t window = static_cast<std::size_t>(pitchWindow(rate));
+    std::vector<float> scratch(static_cast<std::size_t>(rate / kMinPitchHz) + 4), out;
+    for (std::size_t at = 0; at + window <= sound.size(); at += 240)
+        if (const auto p = detectPitch(sound.subspan(at, window), rate, scratch)) out.push_back(p->hz);
+    return out;
+}
+
+/// How much the pitch moves around its median, in semitones (the spread of the middle 80%).
+float pitchWobble(std::span<const float> sound, float rate) {
+    std::vector<float> t = pitchTrackOf(sound, rate);
+    std::sort(t.begin(), t.end());
+    return 12.f * std::log2(t[t.size() * 9 / 10] / t[t.size() / 10]);
+}
+
+}  // namespace
+
+TEST_CASE("shifter: Tremor wobbles the pitch, Rasp roughens it, and neither moves the pitch overall") {
+    const float rate = 48000.f;
+    const std::array<float, 3> formants{700.f, 1200.f, 2600.f};
+    const auto in = test::vowel(120.f, formants, rate, 2.f);
+    ShiftControl plain;
+    plain.ownPitchHz = 120.f;
+    ShiftControl shaky = plain, rough = plain;
+    shaky.tremor = 1.f;
+    rough.rasp = 1.f;
+    const auto a = test::shifted(in, rate, plain), b = test::shifted(in, rate, shaky), c = test::shifted(in, rate, rough);
+    const auto middle = [](const std::vector<float>& x) { return std::span<const float>(x).subspan(12000, 72000); };
+    const float still = pitchWobble(middle(a), rate), wobbly = pitchWobble(middle(b), rate);
+    CHECK(still < 0.4f);
+    CHECK(wobbly > 2.f * still);
+    CHECK(wobbly > 0.6f);  // up to ±0.7 semitone
+    CHECK(wobbly < 2.f);
+    CHECK(test::medianPitch(middle(b), rate) == doctest::Approx(120.f).epsilon(0.03));
+    CHECK(test::medianPitch(middle(c), rate) == doctest::Approx(120.f).epsilon(0.03));
+    // Rasp: the waveform no longer repeats from one period to the next.
+    const auto unevenness = [](std::span<const float> x) {
+        double diff = 0.0, energy = 0.0;
+        for (std::size_t i = 400; i < x.size(); ++i) {
+            diff += std::pow(static_cast<double>(x[i]) - x[i - 400], 2.0);  // 400 samples: one period at 120 Hz
+            energy += static_cast<double>(x[i]) * x[i];
+        }
+        return diff / energy;
+    };
+    CHECK(unevenness(middle(c)) > 3.0 * unevenness(middle(a)));
+}

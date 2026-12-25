@@ -23,6 +23,8 @@ ShiftControl glide(const ShiftControl& from, const ShiftControl& target, float k
     c.pitchRatio = std::exp2(follow(std::log2(from.pitchRatio), std::log2(target.pitchRatio), k));
     c.formantRatio = std::exp2(follow(std::log2(from.formantRatio), std::log2(target.formantRatio), k));
     c.breath = follow(from.breath, target.breath, k);
+    c.tremor = follow(from.tremor, target.tremor, k);
+    c.rasp = follow(from.rasp, target.rasp, k);
     return c;
 }
 

@@ -23,12 +23,16 @@ TEST_CASE("presets: the Factory Presets are 20 male and 20 female, all valid") {
         CHECK(p.voice == clampVoice(p.voice));
         // Believable people: male voices low with larger vocal tracts, female voices higher with smaller ones.
         if (p.group == PresetGroup::Male) {
-            CHECK(p.voice.pitchHz <= 170.f);
-            CHECK(p.voice.formantScale <= 1.08f);
+            CHECK(p.voice.pitchHz <= 230.f);  // up to a countertenor
+            CHECK(p.voice.formantScale <= 1.16f);
         } else {
-            CHECK(p.voice.pitchHz >= 160.f);
-            CHECK(p.voice.formantScale >= 1.05f);
+            CHECK(p.voice.pitchHz >= 150.f);
+            CHECK(p.voice.formantScale >= 1.04f);
         }
+        // Tremor is what makes a voice sound old, so only the old voices have it.
+        const bool old = p.name == "Grandfather" || p.name == "Older Man" || p.name == "Grandmother" || p.name == "Older Woman";
+        CHECK((p.voice.tremor > 0.f) == old);
+        if (old) CHECK(p.voice.rasp > 0.f);
     }
 }
 

@@ -23,6 +23,8 @@ target_compile_options(vc_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -
 find_package(Threads REQUIRED)
 
 add_library(vc_core STATIC
+  src/analysis/meter_cache.cpp
+  src/analysis/voice_meter.cpp
   src/core/files.cpp
   src/dsp/biquad.cpp
   src/dsp/chain.cpp
@@ -64,12 +66,17 @@ add_executable(voice-changer-render src/standalone/render_main.cpp)
 target_link_libraries(voice-changer-render PRIVATE vc_core vc_warnings)
 install(TARGETS voice-changer-render RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
+add_executable(voice-changer-compare src/standalone/compare_main.cpp)
+target_link_libraries(voice-changer-compare PRIVATE vc_core vc_warnings)
+install(TARGETS voice-changer-compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
 enable_testing()
 add_executable(vc_tests
   tests/test_main.cpp
   tests/test_dsp.cpp
   tests/test_engine.cpp
   tests/test_files.cpp
+  tests/test_meter.cpp
   tests/test_panel.cpp
   tests/test_presets.cpp
   tests/test_prefs.cpp

@@ -3,11 +3,13 @@
   "name": "Soprano",
   "group": "female",
   "description": "A high, light female voice.",
-  "pitch_hz": 245,
-  "formant_scale": 1.17,
-  "breath": 0.1,
-  "warmth_db": -1.5,
-  "presence_db": 1.5,
-  "air_db": 1.5,
-  "output_db": 0
+  "pitch_hz": 245.0,
+  "formant_scale": 1.24,
+  "breath": 0.0,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 1.0,
+  "presence_db": -1.0,
+  "air_db": 0.0,
+  "output_db": 0.0
 }

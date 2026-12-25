@@ -3,11 +3,13 @@
   "name": "Gentle Woman",
   "group": "female",
   "description": "Quiet and soothing.",
-  "pitch_hz": 200,
-  "formant_scale": 1.13,
-  "breath": 0.2,
-  "warmth_db": 0,
-  "presence_db": -2,
-  "air_db": 0,
-  "output_db": -1
+  "pitch_hz": 195.0,
+  "formant_scale": 1.24,
+  "breath": 0.28,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 0.0,
+  "presence_db": -3.0,
+  "air_db": 0.0,
+  "output_db": -1.0
 }

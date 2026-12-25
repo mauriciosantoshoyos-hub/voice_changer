@@ -35,6 +35,8 @@ VoiceSettings readVoice(const json& j) {
     v.pitchHz = readFloat(j, "pitch_hz", v.pitchHz);
     v.formantScale = readFloat(j, "formant_scale", v.formantScale);
     v.breath = readFloat(j, "breath", v.breath);
+    v.tremor = readFloat(j, "tremor", v.tremor);
+    v.rasp = readFloat(j, "rasp", v.rasp);
     v.warmthDb = readFloat(j, "warmth_db", v.warmthDb);
     v.presenceDb = readFloat(j, "presence_db", v.presenceDb);
     v.airDb = readFloat(j, "air_db", v.airDb);
@@ -43,7 +45,7 @@ VoiceSettings readVoice(const json& j) {
 }
 
 json dumpVoice(const VoiceSettings& v) {
-    return {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath},
+    return {{"pitch_hz", v.pitchHz},       {"formant_scale", v.formantScale}, {"breath", v.breath}, {"tremor", v.tremor}, {"rasp", v.rasp},
             {"warmth_db", v.warmthDb},     {"presence_db", v.presenceDb},     {"air_db", v.airDb},
             {"output_db", v.outputDb}};
 }

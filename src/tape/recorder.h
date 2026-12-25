@@ -18,17 +18,17 @@
 
 namespace vc {
 
-/// @brief The two files one Recording makes. See spec: Recording.
+/// @brief The file one Recording makes: the microphone as it was. Changed versions come from Render.
+/// See spec: Recording.
 struct RecordingFiles {
-    std::filesystem::path raw;      // the microphone as it was
-    std::filesystem::path changed;  // the Changed Voice, lined up with the raw file
+    std::filesystem::path raw;
 };
 
-/// @brief Return the file names of a Recording that starts at `timestamp` with `presetName`.
+/// @brief Return the file name of a Recording that starts at `timestamp`.
 /// @param timestamp From fileTimestamp(), such as "2026-12-25T140312".
-RecordingFiles recordingFiles(const std::filesystem::path& folder, const std::string& timestamp, const std::string& presetName);
+RecordingFiles recordingFiles(const std::filesystem::path& folder, const std::string& timestamp);
 
-/// @brief Records the microphone and the Changed Voice to two WAV files at once.
+/// @brief Records the microphone to a WAV file.
 ///
 /// The audio thread hands blocks over through lock-free queues; a file thread of its own writes them,
 /// so a slow disk never interrupts the sound. A plain stateful object at the edge (coding-style: shell).
@@ -40,8 +40,8 @@ public:
     ~Recorder();
 
     // --- For the main thread ---
-    /// @brief Create the two files and start recording into them.
-    /// @param files Where to record; neither file may exist yet.
+    /// @brief Create the file and start recording into it.
+    /// @param files Where to record; the file may not exist yet.
     /// @param rate  Sample rate in Hz.
     /// @param bits  16, 24 or 32.
     /// @return Nothing, or an Error of kind Exists or Io (then nothing records).
@@ -59,11 +59,8 @@ public:
     void settle();
 
     // --- For the audio thread ---
-    /// @brief Take one block of sound.
-    /// @param raw     The microphone.
-    /// @param changed The Changed Voice for the same moment, which is `latency` samples late.
-    /// @param latency How late `changed` is; that much of it is skipped at the start, so the files line up.
-    void capture(std::span<const float> raw, std::span<const float> changed, int latency);
+    /// @brief Take one block of the microphone's sound.
+    void capture(std::span<const float> raw);
 
 private:
     void run();
@@ -71,7 +68,7 @@ private:
     void finish();
     void tell(std::string message);
 
-    RingBuffer<float, 1u << 19> raw_, changed_;  // ten seconds at 48 kHz, for disks that take a break
+    RingBuffer<float, 1u << 19> raw_;  // ten seconds at 48 kHz, for disks that take a break
     std::atomic<bool> wanted_{false};  // main thread: record
     std::atomic<bool> open_{false};    // the files are open
     std::atomic<bool> ended_{false};   // audio thread: has seen the stop and sends nothing more
@@ -80,11 +77,10 @@ private:
     std::atomic<int> rate_{48000};
     // Audio thread only.
     bool capturing_ = false;
-    int skip_ = 0;
 
     mutable std::mutex mutex_;  // guards the rest; the audio thread never takes it
     std::condition_variable wake_;
-    std::optional<WavWriter> rawFile_, changedFile_;
+    std::optional<WavWriter> rawFile_;
     RecordingFiles files_;
     std::chrono::steady_clock::time_point stopAsked_{};
     std::deque<std::string> messages_;

@@ -3,11 +3,13 @@
   "name": "Deep Bass",
   "group": "male",
   "description": "Very low and big, like a late-night radio host.",
-  "pitch_hz": 82,
-  "formant_scale": 0.9,
+  "pitch_hz": 72.0,
+  "formant_scale": 0.88,
   "breath": 0.02,
-  "warmth_db": 3,
-  "presence_db": -1,
-  "air_db": -2,
-  "output_db": 0
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 3.0,
+  "presence_db": -1.0,
+  "air_db": -2.0,
+  "output_db": 0.0
 }

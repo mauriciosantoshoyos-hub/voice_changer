@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The program: a window, the sound card and the Recorder around the Engine and the panel.
+#include "analysis/meter_cache.h"
 #include "core/files.h"
 #include "core/prefs.h"
 #include "engine/engine.h"
@@ -98,9 +99,7 @@ void toggleRecording(PanelState& panel, Recorder& recorder, const Engine& engine
         recorder.stop();
         return;
     }
-    const std::string name = panel.prefs.presetName.empty() ? "voice" : panel.prefs.presetName;
-    const RecordingFiles files =
-        recordingFiles(recordingDir(panel.prefs), fileTimestamp(std::chrono::system_clock::now(), true), name);
+    const RecordingFiles files = recordingFiles(recordingDir(panel.prefs), fileTimestamp(std::chrono::system_clock::now(), true));
     if (const auto e = recorder.start(files, static_cast<int>(engine.sampleRate()), panel.prefs.recordingBits)) say(panel, describe(*e));
 }
 
@@ -138,6 +137,16 @@ void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
         player.stop();
         if (const auto e = deleteTrack(*r.deleteTrack)) say(panel, describe(*e));
         else say(panel, "Deleted \u201C" + trackLabel(*r.deleteTrack) + "\u201D from " + takeTitle(r.deleteTrack->timestamp));
+        r.rescanTakes = true;
+    }
+    if (!r.deleteTracks.empty()) {
+        player.stop();
+        int failed = 0;
+        for (const Track& t : r.deleteTracks)
+            if (deleteTrack(t)) ++failed;
+        const int done = static_cast<int>(r.deleteTracks.size()) - failed;
+        say(panel, "Deleted " + std::to_string(done) + (done == 1 ? " file" : " files") +
+                       (failed ? "; " + std::to_string(failed) + " couldn't be deleted" : ""));
         r.rescanTakes = true;
     }
     if (r.rescanTakes) rescanTakes(panel);
@@ -243,6 +252,7 @@ int run(const std::string& presetName) {
     std::string scannedDir = recordingDir(panel.prefs).string();
     bool wasPlaying = false;
     std::unique_ptr<RenderJob> renderJob;  // at most one Render at a time
+    MeterCache meter;                      // the Voice Difference meter's measurements
     ChainControl sent{};
     bool sentAny = false;
     double changedAt = 0.0;
@@ -264,6 +274,8 @@ int run(const std::string& presetName) {
             scannedDir = recordingDir(panel.prefs).string();
             panel.requests.rescanTakes = true;
         }
+        if (panel.requests.deleteTrack) meter.forget(panel.requests.deleteTrack->file);
+        for (const Track& t : panel.requests.deleteTracks) meter.forget(t.file);
         handlePlayback(panel, engine.player(), wasPlaying);
         handleRender(panel, renderJob);
         if (panel.requests.reloadPresets) reloadPresets(panel, false);
@@ -322,12 +334,8 @@ int run(const std::string& presetName) {
         }
         if (recorderSpoke) {
             rescanTakes(panel);
-            // Choose the new Recording's changed file: that is what one wants to hear first.
-            const auto live = std::find_if(panel.tracks.begin(), panel.tracks.end(), [&](const TrackRow& row) {
-                return row.track.timestamp == panel.tracks.front().track.timestamp && row.track.kind == TrackKind::Live;
-            });
-            if (live != panel.tracks.end()) panel.chosenTrack = live->track.file.string();
-            else if (!panel.tracks.empty()) panel.chosenTrack = panel.tracks.front().track.file.string();
+            // Choose the new Recording, ready to play or to render.
+            if (!panel.tracks.empty()) panel.chosenTrack = panel.tracks.front().track.file.string();
         }
         engine.player().collect(!audio.hasOutput());
         wasPlaying = engine.player().playing();
@@ -338,6 +346,8 @@ int run(const std::string& presetName) {
         host.rendering = renderJob != nullptr;
         host.renderProgress = renderJob ? renderJob->progress() : 0.f;
         host.renderingWhat = renderJob ? renderJob->settings().preset : std::string{};
+        const std::string against = comparisonFile(panel);
+        host.difference = against.empty() ? std::nullopt : meter.difference(against, panel.chosenTrack);
         applied = panel.prefs;
 
         ImGui_ImplOpenGL3_NewFrame();

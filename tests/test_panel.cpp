@@ -74,6 +74,11 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
         host.renderingWhat = "Alto";
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
         host.rendering = false;
+        state.ticked = {"/m/2026-12-25T100000-raw.wav"};
+        state.askDeleteTicked = true;
+        host.difference = VoiceDifference{4.2f, -3.f, -1.f, 0.f, 0.f, 0.f, 0.f};
+        for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
+        host.difference.reset();
         state.presets = {};
         state.askDeleteTrack = true;
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
@@ -137,10 +142,10 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
     }
     for (const char* word : {"Pitch:", "Voice size:", "Breath:", "Warmth:", "Presence:", "Air:", "Gate:", "Level:", "Lower or Higher",
                              "Learn my pitch", "Start over", "Find a voice", "Save:", "Save as:", "Revert:", "Delete:", "Record",
-                             "raw file", "changed file", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
+                             "raw file", "Render with", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
                              "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
-                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with"}) {
+                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);
     }

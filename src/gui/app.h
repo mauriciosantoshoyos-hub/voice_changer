@@ -7,9 +7,11 @@
 #include "engine/engine.h"
 #include "gui/theme.h"
 #include "presets/preset.h"
+#include "analysis/voice_meter.h"
 #include "tape/takes.h"
 
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,6 +40,8 @@ struct HostInfo {
     bool rendering = false;         // a Render runs
     float renderProgress = 0.f;     // how much of it is done, 0..1
     std::string renderingWhat;      // what it makes, as the list will name it
+    // The Voice Difference between the chosen Track and the one it is compared with; empty while measuring.
+    std::optional<VoiceDifference> difference;
     double recordSeconds = 0.0;
     std::string recordingDir;
 };
@@ -54,6 +58,7 @@ struct PanelRequests {
     std::optional<double> seekTo;    // seconds, while playing
     bool rescanTakes = false;
     std::optional<Track> deleteTrack;
+    std::vector<Track> deleteTracks;  // Delete selected: every ticked Track
     std::optional<Track> render;     // render this raw Track with the voice in use (see renderName())
     bool stopRender = false;
     bool toggleRecording = false;
@@ -79,8 +84,11 @@ struct PanelState {
     // Playback. See spec: Playback.
     std::vector<TrackRow> tracks;
     std::string chosenTrack;            // the chosen Track's file
+    std::string compareWith;            // the file the Voice Difference meter compares it with; empty: its raw file
     double cursorSeconds = 0.0;         // where Play starts
     bool askDeleteTrack = false;
+    std::set<std::string> ticked;       // files whose checkbox is ticked, for Delete selected
+    bool askDeleteTicked = false;
     // The clip light stays lit for a moment after the microphone clipped.
     int clipsSeen = 0;
     double clipLitUntil = 0.0;  // ImGui time
@@ -114,6 +122,11 @@ std::string semitoneText(float ratio);
 /// @brief Return the raw Track of the Recording that the chosen Track belongs to, or nullptr without one.
 /// @param chosen The chosen Track's file.
 const TrackRow* rawRowOf(const std::vector<TrackRow>& rows, const std::string& chosen);
+
+/// @brief Return the file the Voice Difference meter compares the chosen Track with: the one picked in
+/// the panel while it is still listed, else the raw file of the chosen Track's Recording; empty when there
+/// is nothing to compare (no Track chosen, or the chosen one is that raw file).
+std::string comparisonFile(const PanelState& state);
 
 /// @brief Return the name a Render with the voice in use gets: the Preset's, with " (edited)" when its
 /// knobs were moved. See spec: Render.

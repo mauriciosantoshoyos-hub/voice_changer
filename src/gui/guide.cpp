@@ -66,6 +66,8 @@ std::vector<GuideSection> guideSections() {
           "- Voice size: how big the throat and mouth of the new voice are. 1.00 is an average man, about 1.14 an "
           "average woman. Higher sounds smaller and younger; lower sounds bigger and older.",
           "- Breath: adds soft breath noise that follows the voice.",
+          "- Tremor: a slow, uneven wobble in pitch and loudness, as in an old or shaky voice.",
+          "- Rasp: roughness, as in a gravelly, tired or old voice.",
           "- Warmth: more or less body and chest.",
           "- Presence: more or less clarity; how close and forward the voice sounds.",
           "- Air: more or less sparkle on S and T sounds.",
@@ -79,6 +81,8 @@ std::vector<GuideSection> guideSections() {
           "- Speak the way the new voice would. Pitch and size are only part of it: speed, energy and pauses matter "
           "as much.",
           "- A little Breath (5 to 20%) makes most voices softer and more human, especially female ones.",
+          "- An old voice needs more than a lower pitch: some Tremor and Rasp, less Air and a little Breath. "
+          "Grandfather and Grandmother show how.",
           "- If quiet words sound watery or get cut off, lower the Gate. If the room hisses between words, raise it.",
           "- Give the app a few seconds of normal talking first, so it knows your pitch; the shift is right from then on.",
           "- Try the other voice engine in Settings. Grains, the default, sounds most natural for speech; Spectral is "
@@ -94,11 +98,11 @@ std::vector<GuideSection> guideSections() {
           "- If you give your preset the name of a built-in voice, yours is shown instead. Delete yours to get "
           "the built-in one back."}},
         {"Recording",
-         {"Record saves two files at once in your Recording folder:",
-          "- The raw file: your microphone exactly as it was, with no changes. Useful to change again later.",
-          "- The changed file: the new voice, named after the voice you used.",
-          "Both start at the same moment and line up sample for sample, so you can put them side by side in an "
-          "editor such as Ardour. Their names start with the date and time, like 2026-12-25T140312-raw.wav.",
+         {"Record saves your microphone exactly as it was, with no changes, in your Recording folder. Its name "
+          "starts with the date and time, like 2026-12-25T140312-raw.wav.",
+          "- To get the changed voice, choose the recording under Recordings and press Render with: any voice, as "
+          "often as you like. Renders line up with the raw file sample for sample, so you can put them side by "
+          "side in an editor such as Ardour.",
           "- Open folder shows the files. Settings lets you choose another folder and 16-bit, 24-bit or 32-bit "
           "float files.",
           "- Ctrl R starts and stops recording too.",
@@ -107,7 +111,7 @@ std::vector<GuideSection> guideSections() {
          {"The Recordings box lists every file you recorded, newest first, each on its own line with its length. "
           "The files of one recording sit together under its date and time:",
           "- Raw: your microphone as it was.",
-          "- Live: the voice changed while you recorded.",
+          "- Live: the voice changed while you recorded, in recordings made by earlier versions of the app.",
           "- Render: the voice changed afterwards from the raw file.",
           "- Click a line to choose it, then press Play (or Space). Double-click plays it at once.",
           "- Drag the bar to jump to another place.",
@@ -115,6 +119,10 @@ std::vector<GuideSection> guideSections() {
           "files.",
           "- Listen is muted while a recording plays, so you don't hear yourself over it.",
           "- Delete removes the chosen line's file. It asks first; the recording's other files stay.",
+          "- Tick the boxes to delete several files at once with Delete selected. Select all ticks every line.",
+          "- Difference from shows how different the chosen line sounds from another one, 0 to 10: 0 is the same, "
+          "about 5 a young man against an old one, 10 a little girl against an old man. At first it compares with "
+          "the recording's raw file, so it shows how far your voice was changed. Hover for the details.",
           "- Refresh looks again, for example after you moved files in the folder."}},
         {"Rendering a recording again",
          {"Render changes a recording's raw file afterwards, with any voice. It sounds cleaner than the live "
@@ -127,7 +135,7 @@ std::vector<GuideSection> guideSections() {
           "again adds the time of the new Render instead of replacing the old one. An edited voice is called, "
           "for example, Alto (edited).",
           "- Next to each Render, a small .json file keeps the exact settings, so it can be made again.",
-          "- Live Listen and Record work as before while it renders."}},
+          "- Listen and Record keep working while it renders."}},
         {"Listening and feedback",
          {"Listen plays the changed voice in your headphones while you speak. Always use headphones: speakers feed "
           "back into the microphone and howl.",

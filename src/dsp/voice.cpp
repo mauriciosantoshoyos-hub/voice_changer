@@ -15,6 +15,8 @@ VoiceSettings clampVoice(VoiceSettings v) {
     v.pitchHz = inRange(v.pitchHz, kPitchRange);
     v.formantScale = inRange(v.formantScale, kFormantRange);
     v.breath = inRange(v.breath, kBreathRange);
+    v.tremor = inRange(v.tremor, kTremorRange);
+    v.rasp = inRange(v.rasp, kRaspRange);
     v.warmthDb = inRange(v.warmthDb, kToneRange);
     v.presenceDb = inRange(v.presenceDb, kToneRange);
     v.airDb = inRange(v.airDb, kToneRange);
@@ -34,6 +36,8 @@ ShiftControl controlFor(const VoiceSettings& target, const OwnVoice& own) {
     c.pitchRatio = std::clamp(t.pitchHz / ownPitch, 0.5f, 2.f);
     c.formantRatio = std::clamp(t.formantScale / ownFormant, 0.6f, 1.6f);
     c.breath = t.breath;
+    c.tremor = t.tremor;
+    c.rasp = t.rasp;
     c.ownPitchHz = ownPitch;
     return c;
 }

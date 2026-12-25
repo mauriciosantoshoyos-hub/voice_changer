@@ -29,8 +29,8 @@ bool pour(RingBuffer<float, N>& ring, std::optional<WavWriter>& file) {
 
 }  // namespace
 
-RecordingFiles recordingFiles(const std::filesystem::path& folder, const std::string& timestamp, const std::string& presetName) {
-    return {folder / (timestamp + "-raw.wav"), folder / (timestamp + "-changed-" + safeFileName(presetName) + ".wav")};
+RecordingFiles recordingFiles(const std::filesystem::path& folder, const std::string& timestamp) {
+    return {folder / (timestamp + "-raw.wav")};
 }
 
 Recorder::Recorder() : thread_([this] { run(); }) {}
@@ -50,17 +50,9 @@ std::optional<Error> Recorder::start(const RecordingFiles& files, int rate, int 
     if (busy()) return Error{ErrorKind::Exists, "a recording is still running"};
     Result<WavWriter> raw = WavWriter::create(files.raw, 1, rate, bits);
     if (const Error* e = errorOf(raw)) return *e;
-    Result<WavWriter> changed = WavWriter::create(files.changed, 1, rate, bits);
-    if (const Error* e = errorOf(changed)) {
-        std::get<WavWriter>(raw).close();
-        std::error_code ec;
-        std::filesystem::remove(files.raw, ec);
-        return *e;
-    }
     {
         const std::lock_guard lock(mutex_);
         rawFile_ = std::move(std::get<WavWriter>(raw));
-        changedFile_ = std::move(std::get<WavWriter>(changed));
         files_ = files;
     }
     rate_ = rate;
@@ -95,11 +87,10 @@ void Recorder::settle() {
     while (open_.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
 }
 
-void Recorder::capture(std::span<const float> raw, std::span<const float> changed, int latency) {
+void Recorder::capture(std::span<const float> raw) {
     const bool wanted = wanted_.load(std::memory_order_acquire);
     if (wanted && !capturing_ && open_.load(std::memory_order_acquire) && !ended_.load()) {
         capturing_ = true;
-        skip_ = latency;
     }
     if (!wanted && capturing_) {
         capturing_ = false;
@@ -108,13 +99,6 @@ void Recorder::capture(std::span<const float> raw, std::span<const float> change
     if (!capturing_) return;
     bool lost = false;
     for (const float x : raw) lost = !raw_.push(x) || lost;
-    for (const float x : changed) {
-        if (skip_ > 0) {
-            --skip_;
-            continue;
-        }
-        lost = !changed_.push(x) || lost;
-    }
     if (lost) lost_.store(true);
     frames_.fetch_add(raw.size(), std::memory_order_relaxed);
 }
@@ -122,9 +106,7 @@ void Recorder::capture(std::span<const float> raw, std::span<const float> change
 void Recorder::tell(std::string message) { messages_.push_back(std::move(message)); }
 
 void Recorder::drain() {
-    const bool okRaw = pour(raw_, rawFile_);
-    const bool okChanged = pour(changed_, changedFile_);
-    if ((!okRaw || !okChanged) && wanted_.exchange(false)) {
+    if (!pour(raw_, rawFile_) && wanted_.exchange(false)) {
         tell("The disk is full or the files can't be written. Recording stopped.");
         stopAsked_ = std::chrono::steady_clock::now();
     }
@@ -132,15 +114,14 @@ void Recorder::drain() {
 
 void Recorder::finish() {
     drain();
-    const bool ok = (rawFile_ && rawFile_->close()) & (changedFile_ && changedFile_->close());
+    const bool ok = rawFile_ && rawFile_->close();
     if (!ok) {
         tell("The recording may be incomplete: " + files_.raw.parent_path().string());
     } else {
-        tell("Saved " + files_.raw.filename().string() + " and " + files_.changed.filename().string());
+        tell("Saved " + files_.raw.filename().string());
     }
     if (lost_.load()) tell("The disk was too slow, and some sound was lost from the recording.");
     rawFile_.reset();
-    changedFile_.reset();
     open_ = false;
 }
 
@@ -155,7 +136,6 @@ void Recorder::run() {
         if (now - lastUpdate > std::chrono::seconds(1)) {
             // Keep the headers current, so a crash still leaves playable files.
             if (rawFile_) rawFile_->update();
-            if (changedFile_) changedFile_->update();
             lastUpdate = now;
         }
         if (!wanted_.load() && (ended_.load() || now - stopAsked_ > kStopTimeout)) finish();

@@ -3,11 +3,13 @@
   "name": "Smoky",
   "group": "female",
   "description": "Low and husky, like a jazz singer between songs.",
-  "pitch_hz": 170,
-  "formant_scale": 1.08,
-  "breath": 0.25,
+  "pitch_hz": 186.0,
+  "formant_scale": 1.14,
+  "breath": 0.36,
+  "tremor": 0.0,
+  "rasp": 0.25,
   "warmth_db": 1.5,
-  "presence_db": 0,
-  "air_db": -1,
-  "output_db": 0
+  "presence_db": -1.0,
+  "air_db": -1.0,
+  "output_db": 0.0
 }

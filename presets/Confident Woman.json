@@ -3,11 +3,13 @@
   "name": "Confident Woman",
   "group": "female",
   "description": "Strong and direct.",
-  "pitch_hz": 185,
-  "formant_scale": 1.11,
-  "breath": 0.06,
-  "warmth_db": 1,
-  "presence_db": 2.5,
+  "pitch_hz": 190.0,
+  "formant_scale": 1.09,
+  "breath": 0.04,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 1.0,
+  "presence_db": 4.5,
   "air_db": 0.5,
-  "output_db": 0
+  "output_db": 0.0
 }

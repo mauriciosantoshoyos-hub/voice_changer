@@ -3,11 +3,13 @@
   "name": "Coach",
   "group": "male",
   "description": "Loud, punchy and sure of himself.",
-  "pitch_hz": 128,
-  "formant_scale": 0.98,
+  "pitch_hz": 135.0,
+  "formant_scale": 0.96,
   "breath": 0.04,
-  "warmth_db": 0,
-  "presence_db": 3,
-  "air_db": 0,
-  "output_db": 0
+  "tremor": 0.0,
+  "rasp": 0.15,
+  "warmth_db": 0.0,
+  "presence_db": 5.0,
+  "air_db": 0.0,
+  "output_db": 0.0
 }

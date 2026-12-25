@@ -1,5 +1,12 @@
 # Spec review log
 
+## v0.6 (2026-12-25)
+
+- **What:** Tremor and Rasp Voice Settings (5.3, 5.5); all 40 Factory Presets retuned so each scores at least 3 against M's own voice and every pair at least 2 (5.5); the Voice Difference meter (5.15) with a linear-prediction envelope, a clarity measure between 1 and 5 kHz and a tremor trait; the meter in the Recordings box; checkboxes with Select all and Delete selected (5.7).
+- **Also:** Record saves only the raw file (5.6); changed versions come from Render.
+- **Why:** M asked for the meter, said Grandfather sounded much like their own voice (it scored 2.3), asked for checkboxes to delete many recordings at once, and asked to record only raw.
+- **Decided:** Tremor only in the old voices; the search kept each Preset within a band around its character; the meter's units and curve as in 5.15.
+
 ## v0.5, third change (2026-12-25)
 
 - **What:** Render (5.14): change a saved raw file afterwards with any voice, on its own thread, with the whole clip's pitch and level known first; file named after the raw timestamp and the voice, a settings file next to it; voice-changer-render renders this way by default.

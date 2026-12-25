@@ -3,11 +3,13 @@
   "name": "Petite",
   "group": "female",
   "description": "A small woman with a light voice.",
-  "pitch_hz": 230,
-  "formant_scale": 1.2,
-  "breath": 0.1,
+  "pitch_hz": 222.0,
+  "formant_scale": 1.33,
+  "breath": 0.22,
+  "tremor": 0.0,
+  "rasp": 0.0,
   "warmth_db": -2.5,
-  "presence_db": 1,
-  "air_db": 2,
-  "output_db": 0
+  "presence_db": 1.0,
+  "air_db": 2.0,
+  "output_db": 0.0
 }

@@ -3,11 +3,13 @@
   "name": "Older Man",
   "group": "male",
   "description": "About seventy: a softer top and a little breath.",
-  "pitch_hz": 108,
-  "formant_scale": 0.97,
-  "breath": 0.1,
-  "warmth_db": 1,
-  "presence_db": -1.5,
-  "air_db": -3,
-  "output_db": 0
+  "pitch_hz": 104.0,
+  "formant_scale": 0.98,
+  "breath": 0.15,
+  "tremor": 0.5,
+  "rasp": 0.45,
+  "warmth_db": 2.0,
+  "presence_db": -4.0,
+  "air_db": -4.0,
+  "output_db": 0.0
 }

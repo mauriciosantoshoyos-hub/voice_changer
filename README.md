@@ -44,6 +44,12 @@ That is also the way to try the presets on a recording of your own voice: the ra
 for p in "Big Guy" "Everyday Woman"; do ./build/voice-changer-render --in raw.wav --out "$p.wav" --preset "$p"; done
 ```
 
+How different two recordings sound, 0 to 10 (more files give a table of every pair):
+
+```
+./build/voice-changer-compare raw.wav "Big Guy.wav"
+```
+
 ## License
 
 GPL-3.0-or-later. Vendored libraries and the Inter font keep their own licenses; see [third_party](third_party/README.md).

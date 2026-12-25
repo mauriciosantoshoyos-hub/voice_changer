@@ -137,6 +137,35 @@ bool extendMarks(ShifterState& s) {
     return true;
 }
 
+/// How Tremor and Rasp bend one voiced grain.
+struct GrainBend {
+    float pitch = 1.f;    // factor on the Pitch Ratio
+    float spacing = 1.f;  // factor on the spacing: uneven timing
+    float level = 1.f;    // factor on the grain's level
+};
+
+/// Return how Tremor and Rasp bend the next voiced grain, and move the Tremor on by `spacing` samples.
+/// Tremor: pitch up to ±0.7 semitone and level up to ±25%, at 4.5 to 6.5 Hz drifting at random, because
+/// a shaky old voice never wobbles at one steady rate. Rasp: each grain up to 4% early or late and up to
+/// 30% louder or softer, and every second grain up to 35% softer, which is heard as roughness.
+GrainBend bendGrain(ShifterState& s, const ShiftControl& c, float spacing) {
+    GrainBend b;
+    if (c.tremor > 0.f) {
+        const float wobble = std::sin(s.tremorPhase);
+        b.pitch = std::exp2(0.7f * c.tremor * wobble / 12.f);
+        b.level = 1.f + 0.25f * c.tremor * wobble;
+        s.tremorHz = std::clamp(s.tremorHz + 0.3f * nextNoise(s.grainNoise), 4.5f, 6.5f);
+        s.tremorPhase = std::fmod(s.tremorPhase + 2.f * std::numbers::pi_v<float> * s.tremorHz * spacing / s.rate,
+                                  2.f * std::numbers::pi_v<float>);
+    }
+    if (c.rasp > 0.f) {
+        b.spacing = 1.f + 0.04f * c.rasp * nextNoise(s.grainNoise);
+        b.level *= (1.f + 0.3f * c.rasp * nextNoise(s.grainNoise)) * (s.weakGrain ? 1.f - 0.35f * c.rasp : 1.f);
+        s.weakGrain = !s.weakGrain;
+    }
+    return b;
+}
+
 /// Lay down the next grain, if the input and the marks reach far enough. Returns false if not yet.
 bool synthesiseNext(ShifterState& s, const ShiftControl& c) {
     const int lookahead = s.latency / 2;
@@ -150,9 +179,10 @@ bool synthesiseNext(ShifterState& s, const ShiftControl& c) {
     const Mark& b = s.markCount >= 2 ? markAt(s, 1) : a;
     const Mark m = std::fabs(static_cast<double>(a.at) - ts) <= std::fabs(static_cast<double>(b.at) - ts) ? a : b;
 
-    const float ratio = m.voiced ? c.pitchRatio : 1.f;  // breath and consonants keep their own pace
+    const GrainBend bend = m.voiced ? bendGrain(s, c, m.period / c.pitchRatio) : GrainBend{};
+    const float ratio = m.voiced ? c.pitchRatio * bend.pitch : 1.f;  // breath and consonants keep their own pace
     const float f = c.formantRatio;
-    const float spacing = m.period / ratio;
+    const float spacing = m.period / ratio * bend.spacing;
     float sourceHalf = m.voiced ? m.period * std::clamp(f / ratio, 1.f, 1.5f) : m.period * std::max(1.f, f);
     // Keep within the input that exists, and within the output that hasn't been played yet.
     sourceHalf = std::min(sourceHalf, static_cast<float>(s.written - 1 - m.at));
@@ -162,7 +192,7 @@ bool synthesiseNext(ShifterState& s, const ShiftControl& c) {
     const int half = static_cast<int>(grainHalf);
     if (half >= 2) {
         // Overlapping Hann windows add up to grainHalf ÷ spacing; dividing by that keeps the level.
-        const float gain = spacing / std::max(grainHalf, spacing);
+        const float gain = bend.level * spacing / std::max(grainHalf, spacing);
         const int64_t centre = static_cast<int64_t>(std::llround(ts));
         for (int j = -half; j <= half; ++j) {
             const float w = hannAt(s.hann, static_cast<float>(j) / grainHalf);
@@ -245,6 +275,8 @@ void runShifter(ShifterState& s, const ShiftControl& control, std::span<const fl
     c.pitchRatio = std::clamp(c.pitchRatio, 0.5f, 2.f);
     c.formantRatio = std::clamp(c.formantRatio, 0.6f, 1.6f);
     c.breath = std::clamp(c.breath, 0.f, 1.f);
+    c.tremor = std::clamp(c.tremor, 0.f, 1.f);
+    c.rasp = std::clamp(c.rasp, 0.f, 1.f);
     for (std::size_t i = 0; i < in.size(); ++i) {
         const float x = in[i];
         s.input[static_cast<std::size_t>(s.written) & kMask] = x;

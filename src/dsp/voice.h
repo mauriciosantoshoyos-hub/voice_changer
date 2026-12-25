@@ -12,6 +12,8 @@ struct VoiceSettings {
     float pitchHz = 120.f;     // Target Pitch: the usual speaking pitch of the voice to sound like
     float formantScale = 1.f;  // Formant Scale: 1 is an average adult man, about 1.14 an average adult woman
     float breath = 0.f;        // 0..1: breath noise along the voice
+    float tremor = 0.f;        // 0..1: a slow, uneven wobble in pitch and loudness, as in an old voice
+    float rasp = 0.f;          // 0..1: roughness: every vibration a little uneven in timing and strength
     float warmthDb = 0.f;      // shelf below 200 Hz: chest and body
     float presenceDb = 0.f;    // bell at 3 kHz: how forward and clear the voice is
     float airDb = 0.f;         // shelf above 6 kHz: sparkle and sibilance
@@ -27,6 +29,8 @@ struct Range {
 inline constexpr Range kPitchRange{60.f, 400.f, 120.f};
 inline constexpr Range kFormantRange{0.75f, 1.4f, 1.f};
 inline constexpr Range kBreathRange{0.f, 1.f, 0.f};
+inline constexpr Range kTremorRange{0.f, 1.f, 0.f};
+inline constexpr Range kRaspRange{0.f, 1.f, 0.f};
 inline constexpr Range kToneRange{-12.f, 12.f, 0.f};
 inline constexpr Range kGateRange{-90.f, -20.f, -65.f};  // the Gate's threshold, a microphone setting
 inline constexpr Range kOutputRange{-24.f, 12.f, 0.f};

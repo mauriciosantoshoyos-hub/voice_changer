@@ -71,7 +71,7 @@ TEST_CASE("engine: records without a sound card through pump()") {
     Recorder recorder;
     Engine engine(recorder);
     engine.prepare(48000.f, 256);
-    const RecordingFiles files = recordingFiles(dir.path, "2026-12-25T000003", "Pump");
+    const RecordingFiles files = recordingFiles(dir.path, "2026-12-25T000003");
     REQUIRE_FALSE(recorder.start(files, 48000, 24));
     const auto s = test::sine(200.f, 48000.f, 0.25f);
     engine.pushInput(s);
@@ -145,7 +145,7 @@ std::vector<float> renderBursty(Engine& engine, const std::vector<float>& mic) {
 
 }  // namespace
 
-TEST_CASE("engine: a bursty microphone loses nothing from the Recordings, and Listen never clicks") {
+TEST_CASE("engine: a bursty microphone loses nothing from the Recording, and Listen never clicks") {
     test::TempDir dir;
     Recorder recorder;
     Engine engine(recorder);
@@ -157,7 +157,7 @@ TEST_CASE("engine: a bursty microphone loses nothing from the Recordings, and Li
     engine.setControl(c);
     engine.setMonitor(true, 1.f);
     const auto mic = test::sine(200.f, 48000.f, 3.f, 0.5f);
-    const RecordingFiles files = recordingFiles(dir.path, "2026-12-25T000004", "Bursty");
+    const RecordingFiles files = recordingFiles(dir.path, "2026-12-25T000004");
     REQUIRE_FALSE(recorder.start(files, 48000, 24));
     const std::vector<float> heard = renderBursty(engine, mic);
     recorder.stop();
@@ -173,18 +173,6 @@ TEST_CASE("engine: a bursty microphone loses nothing from the Recordings, and Li
     float worst = 0.f;
     for (std::size_t i = 0; i < got.size(); ++i) worst = std::max(worst, std::fabs(got[i] - mic[i]));
     CHECK(worst < 1e-5f);
-
-    // The changed Recording is just as long, with no silent gap once the sound has started.
-    const Result<MonoSound> changed = readWav(files.changed);
-    REQUIRE(valueOf(changed));
-    const std::vector<float>& ch = valueOf(changed)->samples;
-    CHECK(ch.size() + static_cast<std::size_t>(engine.latencySamples()) + 48 >= mic.size());
-    std::size_t quietRun = 0, longestQuiet = 0;
-    for (std::size_t i = 4800; i + 4800 < ch.size(); ++i) {
-        quietRun = std::fabs(ch[i]) < 1e-4f ? quietRun + 1 : 0;
-        longestQuiet = std::max(longestQuiet, quietRun);
-    }
-    CHECK(longestQuiet < 8);  // a 200 Hz sine only crosses zero
 
     // What is heard pauses at most a few times while the Cushion grows, always with a fade, never a jump.
     float biggestStep = 0.f;

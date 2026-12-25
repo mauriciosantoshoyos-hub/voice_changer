@@ -63,6 +63,8 @@ Result<Preset> parsePreset(const std::string& jsonText, PresetOrigin origin) {
     p.voice.pitchHz = readFloat(j, "pitch_hz", d.pitchHz);
     p.voice.formantScale = readFloat(j, "formant_scale", d.formantScale);
     p.voice.breath = readFloat(j, "breath", d.breath);
+    p.voice.tremor = readFloat(j, "tremor", d.tremor);
+    p.voice.rasp = readFloat(j, "rasp", d.rasp);
     p.voice.warmthDb = readFloat(j, "warmth_db", d.warmthDb);
     p.voice.presenceDb = readFloat(j, "presence_db", d.presenceDb);
     p.voice.airDb = readFloat(j, "air_db", d.airDb);
@@ -83,6 +85,8 @@ std::string dumpPreset(const Preset& preset) {
                     {"pitch_hz", round2(v.pitchHz)},
                     {"formant_scale", round2(v.formantScale)},
                     {"breath", round2(v.breath)},
+                    {"tremor", round2(v.tremor)},
+                    {"rasp", round2(v.rasp)},
                     {"warmth_db", round2(v.warmthDb)},
                     {"presence_db", round2(v.presenceDb)},
                     {"air_db", round2(v.airDb)},

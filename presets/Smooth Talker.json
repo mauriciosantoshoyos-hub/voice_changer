@@ -3,11 +3,13 @@
   "name": "Smooth Talker",
   "group": "male",
   "description": "Relaxed and charming.",
-  "pitch_hz": 110,
-  "formant_scale": 0.97,
-  "breath": 0.08,
-  "warmth_db": 2,
+  "pitch_hz": 87.0,
+  "formant_scale": 1.0,
+  "breath": 0.1,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 3.0,
   "presence_db": 0.5,
-  "air_db": 1.5,
-  "output_db": 0
+  "air_db": 2.5,
+  "output_db": 0.0
 }

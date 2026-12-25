@@ -3,11 +3,13 @@
   "name": "Storyteller",
   "group": "female",
   "description": "Calm and even, for reading aloud.",
-  "pitch_hz": 190,
-  "formant_scale": 1.12,
-  "breath": 0.12,
-  "warmth_db": 1,
-  "presence_db": -0.5,
-  "air_db": 0.5,
-  "output_db": 0
+  "pitch_hz": 178.0,
+  "formant_scale": 1.2,
+  "breath": 0.06,
+  "tremor": 0.0,
+  "rasp": 0.0,
+  "warmth_db": 1.0,
+  "presence_db": -1.0,
+  "air_db": 1.0,
+  "output_db": 0.0
 }

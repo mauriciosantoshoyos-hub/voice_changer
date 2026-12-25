@@ -14,6 +14,8 @@ struct ShiftControl {
     float pitchRatio = 1.f;    // output pitch ÷ input pitch; 2 is an octave up
     float formantRatio = 1.f;  // how far the Formants move: above 1 sounds like a smaller person
     float breath = 0.f;        // 0..1, how much breath noise to add along the voice
+    float tremor = 0.f;        // 0..1, a slow wobble of pitch (up to ±0.7 semitone) and level, around 5.5 Hz
+    float rasp = 0.f;          // 0..1, how uneven each grain's timing and strength is: roughness
     float ownPitchHz = 150.f;  // the speaker's usual pitch; readings far from it are taken for errors
     // The pitch where marks are being made, when a whole-clip analysis already knows it (Render):
     // -1 means detect it live, 0 means no pitch here.
@@ -60,6 +62,11 @@ struct ShifterState {
     BiquadState breathState1, breathState2;
     float breathLevel = 0.f;
     uint32_t noise = 0x9E3779B9u;
+    // Tremor and Rasp: where the wobble is, how fast it goes now, the grains' own random numbers, and
+    // whether this grain is the stronger or the weaker of a pair.
+    float tremorPhase = 0.f, tremorHz = 5.5f;
+    uint32_t grainNoise = 0x2545F491u;
+    bool weakGrain = false;
 };
 
 /// @brief Return a Shifter for sound at `rate` Hz, with every buffer made.

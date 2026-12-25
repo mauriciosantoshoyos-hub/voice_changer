@@ -59,6 +59,14 @@ const ui::KnobSpec kFormantKnob{"formant", "Voice size", kFormantRange.min, kFor
 const ui::KnobSpec kBreathKnob{"breath", "Breath", kBreathRange.min, kBreathRange.max, kBreathRange.fallback, false,
                                [](float v) { return format("%.0f%%", 100.0 * v); },
                                "Breath noise that follows the voice. A little makes a voice softer and more human."};
+const ui::KnobSpec kTremorKnob{"tremor", "Tremor", kTremorRange.min, kTremorRange.max, kTremorRange.fallback, false,
+                               [](float v) { return format("%.0f%%", 100.0 * v); },
+                               "A slow, uneven wobble in pitch and loudness, as in an old or shaky voice. A little goes a "
+                               "long way."};
+const ui::KnobSpec kRaspKnob{"rasp", "Rasp", kRaspRange.min, kRaspRange.max, kRaspRange.fallback, false,
+                             [](float v) { return format("%.0f%%", 100.0 * v); },
+                             "Roughness: each vibration of the voice a little uneven, as in a gravelly, tired or old "
+                             "voice."};
 const ui::KnobSpec kWarmthKnob{"warmth", "Warmth", kToneRange.min, kToneRange.max, 0.f, false, dbText,
                                "More or less body below 200 Hz."};
 const ui::KnobSpec kPresenceKnob{"presence", "Presence", kToneRange.min, kToneRange.max, 0.f, false, dbText,
@@ -346,6 +354,8 @@ void drawTargetVoice(PanelState& state, const HostInfo& host, const Style& s) {
     place(kPitchKnob, v.pitchHz);
     place(kFormantKnob, v.formantScale);
     place(kBreathKnob, v.breath);
+    place(kTremorKnob, v.tremor);
+    place(kRaspKnob, v.rasp);
     place(kWarmthKnob, v.warmthDb);
     place(kPresenceKnob, v.presenceDb);
     place(kAirKnob, v.airDb);
@@ -409,7 +419,7 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     ImGui::TextUnformatted("Compare");
     ImGui::SameLine();
     if (ui::toggle(s, "bypass", state.bypass)) state.bypass = !state.bypass;
-    ui::hint("While on, you hear your own voice unchanged. Recordings still get both files.");
+    ui::hint("While on, you hear your own voice unchanged.");
     if (!p.seenHeadphoneHint) ImGui::TextDisabled("Put on headphones before you turn on Listen.");
     const int glitches = host.meters.dropouts + host.meters.overruns;
     if (glitches != state.glitchesSeen) {
@@ -433,7 +443,7 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     if (ui::litButton(label, host.recording, s.theme.record, s.theme.onRecord, ImVec2(8.f * s.px, 0)))
         state.requests.toggleRecording = true;
     ImGui::EndDisabled();
-    ui::hint(host.hasInput ? "Record the microphone and the Changed Voice to two WAV files at once (Ctrl R)."
+    ui::hint(host.hasInput ? "Record your microphone as it is, to a WAV file (Ctrl R). Render it with any voice afterwards under Recordings."
                            : "There is no microphone to record from. Choose one under Sound devices.");
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
@@ -442,12 +452,51 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     } else if (host.finishing) {
         ImGui::TextUnformatted("Finishing the files\u2026");
     } else {
-        ImGui::TextDisabled("Saves a raw and a changed file");
+        ImGui::TextDisabled("Saves your raw voice; render it below");
     }
     ImGui::SameLine();
     if (ui::button(s, "Open folder")) state.requests.openFolder = host.recordingDir;
     ui::hint(host.recordingDir);
     ui::endCard();
+}
+
+/// The Voice Difference line: how different the chosen Track sounds from another one, 0 to 10.
+void drawDifference(PanelState& state, const HostInfo& host, const Style& s) {
+    const TrackRow* chosen = findTrack(state.tracks, state.chosenTrack);
+    if (!chosen) return;
+    const std::string against = comparisonFile(state);
+    const TrackRow* other = findTrack(state.tracks, against);
+    const auto name = [](const Track& t) { return trackLabel(t) + ", " + takeTitle(t.timestamp).substr(11); };
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Difference from");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(12.f * s.px);
+    if (ImGui::BeginCombo("##against", other ? name(other->track).c_str() : "(choose a track)")) {
+        for (const TrackRow& row : state.tracks) {
+            if (row.track.file.string() == state.chosenTrack) continue;
+            if (ImGui::Selectable(name(row.track).c_str(), row.track.file.string() == against)) state.compareWith = row.track.file.string();
+        }
+        ImGui::EndCombo();
+    }
+    ui::hint("Which track the chosen one is compared with. At first, the raw file of the same recording: your own voice.");
+    ImGui::SameLine();
+    if (!other) {
+        ImGui::TextDisabled("%s", chosen->track.kind == TrackKind::Raw ? "this is your own voice" : "nothing to compare");
+    } else if (!host.difference) {
+        ImGui::TextDisabled("measuring\u2026");
+    } else {
+        const VoiceDifference& d = *host.difference;
+        ImGui::Text("%.1f of 10", static_cast<double>(d.score));
+        char traits[256];
+        std::snprintf(traits, sizeof traits,
+                      "\nPitch %+.1f semitones, Formants (voice size) %+.1f semitones, clarity %+.1f dB, brightness "
+                      "%+.1f dB per octave, melody %+.1f semitones, tremor %+.2f semitones.",
+                      static_cast<double>(d.pitchSemitones), static_cast<double>(d.formantSemitones),
+                      static_cast<double>(d.clarityDb), static_cast<double>(d.tiltDbPerOctave),
+                      static_cast<double>(d.spreadSemitones), static_cast<double>(d.wobbleSemitones));
+        ui::hint(std::string("How different the two voices sound: 0 is the same, about 5 a young man against an old "
+                             "one, 10 a little girl against an old man.") + traits);
+    }
 }
 
 /// The Render line: a button that changes the chosen recording's raw file with the voice in use, or how
@@ -493,6 +542,21 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
         // The Recording's time on its first Track only, so the files of one Recording read as a group.
         const std::string when = t.timestamp == lastStamp ? std::string{} : takeTitle(t.timestamp);
         lastStamp = t.timestamp;
+        const float x = ImGui::GetCursorPosX();
+        bool tick = state.ticked.count(file) > 0;
+        // A checkbox no taller than the text, so the list stays compact.
+        // The list is drawn in the frame color, so the box gets an outline to show against it.
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, 0.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, 0.07f * s.px));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        const bool flipped = ImGui::Checkbox("##tick", &tick);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        if (flipped) {
+            if (tick) state.ticked.insert(file);
+            else state.ticked.erase(file);
+        }
+        ImGui::SameLine();
         if (ImGui::Selectable(when.empty() ? "##track" : when.c_str(), chosen,
                               ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_SpanAllColumns)) {
             if (!chosen) {
@@ -502,11 +566,10 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
             }
             if (ImGui::IsMouseDoubleClicked(0) && !host.playing) state.requests.togglePlay = true;
         }
-        const float x = ImGui::GetItemRectMin().x - ImGui::GetWindowPos().x;
-        ImGui::SameLine(x + 11.f * s.px);
+        ImGui::SameLine(x + 12.5f * s.px);
         if (t.kind == TrackKind::Raw) ImGui::TextDisabled("%s", trackLabel(t).c_str());
         else ImGui::TextUnformatted(trackLabel(t).c_str());
-        ImGui::SameLine(std::max(x + 24.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
+        ImGui::SameLine(std::max(x + 25.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
         ImGui::TextDisabled("%s", clockText(row.seconds).c_str());
         ImGui::PopID();
     }
@@ -526,7 +589,24 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     ImGui::SameLine();
     if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
     ui::hint("Look for recordings again, for example after you moved files in the folder.");
+    // Ticks of files that are gone count for nothing.
+    std::erase_if(state.ticked, [&](const std::string& f) { return !findTrack(state.tracks, f); });
+    const bool allTicked = state.ticked.size() == state.tracks.size();
+    if (ui::button(s, allTicked ? "Deselect all" : "Select all")) {
+        state.ticked.clear();
+        if (!allTicked)
+            for (const TrackRow& r : state.tracks) state.ticked.insert(r.track.file.string());
+    }
+    ui::hint(allTicked ? "Untick every line." : "Tick every line, for Delete selected.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(state.ticked.empty() || host.playing);
+    const std::string deleteLabel = format("Delete selected (%.0f)\u2026", static_cast<double>(state.ticked.size()));
+    if (ui::litButton(deleteLabel.c_str(), !state.ticked.empty() && !host.playing, s.theme.danger, s.theme.onDanger))
+        state.askDeleteTicked = true;
+    ImGui::EndDisabled();
+    ui::hint("Delete the files of every ticked line, and the settings files of ticked Renders. It asks first.");
     drawRender(state, host, s);
+    drawDifference(state, host, s);
     const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
     const double at = host.playing ? host.playSeconds : state.cursorSeconds;
     float position = static_cast<float>(at);
@@ -548,6 +628,23 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     // The meter's label and bar line up with the Voice meter above, so it gets a line of its own.
     ui::meter(s, "Playing", host.playbackPeak, std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 16.f * s.px));
     ui::endCard();
+}
+
+void drawDeleteTicked(PanelState& state, const Style& s) {
+    if (state.askDeleteTicked) ImGui::OpenPopup("Delete selected");
+    state.askDeleteTicked = false;
+    if (!ImGui::BeginPopupModal("Delete selected", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const std::size_t count = state.ticked.size();
+    ImGui::Text("Delete %zu file%s? This can't be undone.", count, count == 1 ? "" : "s");
+    if (ui::litButton("Delete", true, s.theme.danger, s.theme.onDanger)) {
+        for (const std::string& f : state.ticked)
+            if (const TrackRow* row = findTrack(state.tracks, f)) state.requests.deleteTracks.push_back(row->track);
+        state.ticked.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ui::button(s, "Keep them") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 void drawDeleteTrack(PanelState& state, const Style& s) {
@@ -761,6 +858,14 @@ std::string renderName(const PanelState& state) {
     return isEdited(state.prefs.voice, findPreset(state.presets, state.prefs.presetName)) ? name + " (edited)" : name;
 }
 
+std::string comparisonFile(const PanelState& state) {
+    if (state.chosenTrack.empty()) return {};
+    if (!state.compareWith.empty() && state.compareWith != state.chosenTrack && findTrack(state.tracks, state.compareWith))
+        return state.compareWith;
+    const TrackRow* raw = rawRowOf(state.tracks, state.chosenTrack);
+    return raw && raw->track.file.string() != state.chosenTrack ? raw->track.file.string() : std::string{};
+}
+
 const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& file) {
     for (const TrackRow& r : rows)
         if (r.track.file.string() == file) return &r;
@@ -777,7 +882,7 @@ VoiceSettings storedVoice(const VoiceSettings& voice) {
     // The same rounding as dumpPreset(), so what is saved and what is in use compare equal.
     const auto r = [](float x) { return std::round(x * 100.f) / 100.f; };
     const VoiceSettings v = clampVoice(voice);
-    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.outputDb)};
+    return {r(v.pitchHz), r(v.formantScale), r(v.breath), r(v.tremor), r(v.rasp), r(v.warmthDb), r(v.presenceDb), r(v.airDb), r(v.outputDb)};
 }
 
 bool isEdited(const VoiceSettings& voice, const Preset* preset) {
@@ -865,6 +970,7 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     drawSaveAs(state, s);
     drawDelete(state, s);
     drawDeleteTrack(state, s);
+    drawDeleteTicked(state, s);
     ImGui::End();
 }
 

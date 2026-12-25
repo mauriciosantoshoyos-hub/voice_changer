@@ -1,8 +1,8 @@
-# Voice Changer: Spec v0.5
+# Voice Changer: Spec v0.6
 
 ## 1. Goal
 
-Voice Changer takes the sound of a microphone and changes the voice in it while you speak, so you sound like another person. It comes with 20 male and 20 female Presets, lets you save Presets of your own, and records the Raw Recording and the Changed Recording side by side, and plays them back.
+Voice Changer takes the sound of a microphone and changes the voice in it while you speak, so you sound like another person. It comes with 20 male and 20 female Presets, lets you save Presets of your own, records the Raw Recording, renders it afterwards with any voice, and plays both back.
 
 ## 2. Principle
 
@@ -51,7 +51,7 @@ Every block of microphone sound goes through these steps, in this order:
 
 Changing Preset glides the shift over about 80 ms; tone and level glide over about 30 ms (see 5.13, Real-time audio).
 
-**Compare** passes the microphone after the Microphone stage through unchanged and without delay, for listening to the difference. It crossfades over 10 ms. Recordings still get both files.
+**Compare** passes the microphone after the Microphone stage through unchanged and without delay, for listening to the difference. It crossfades over 10 ms.
 
 ### 5.2 Microphone
 
@@ -78,6 +78,9 @@ Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Form
 - Where there is no pitch (breath, consonants, silence), grains are 5 ms apart and keep their own pace; only the Formant Ratio applies.
 - Pitch readings outside 1/2.5 to 2.5 times the Own Pitch are taken for errors; a jump of more than half an octave counts only when the next reading agrees; a voice counts as stopped after three readings (15 ms) without pitch, because a noisy microphone misses one or two and flipping between voiced and unvoiced grains sounds rough.
 - Breath is band-limited noise (1.5 to 6.5 kHz) that follows the voice's level.
+- **Tremor** bends each voiced grain's pitch by up to ±0.7 semitone and its level by up to ±25%, following a wobble whose rate drifts at random between 4.5 and 6.5 Hz, because a shaky old voice never wobbles at one steady rate.
+- **Rasp** places each voiced grain up to 4% early or late, makes it up to 30% louder or softer at random, and every second grain up to 35% softer. Uneven timing and strength from one vibration to the next is what a listener hears as roughness.
+- Tremor and Rasp work in the Grains engine only; the Spectral engine ignores them.
 
 **Spectral:** a peak-locked phase vocoder (Laroche and Dolson, 1999), 2048-sample FFT, 512-sample hop, with true-envelope Formant correction capped at +20 dB, as in the first version. Smoother on breathy and noisy sound, but more synthetic on clear speech.
 
@@ -103,12 +106,15 @@ A Preset is a name, a group, a description and these Voice Settings:
 | `pitch_hz` | 60 to 400 | 120 | Target Pitch |
 | `formant_scale` | 0.75 to 1.4 | 1.0 | Formant Scale |
 | `breath` | 0 to 1 | 0 | breath noise |
+| `tremor` | 0 to 1 | 0 | slow uneven wobble of pitch and level (5.3) |
+| `rasp` | 0 to 1 | 0 | roughness (5.3) |
 | `warmth_db` | -12 to 12 | 0 | low shelf at 200 Hz |
 | `presence_db` | -12 to 12 | 0 | bell at 3 kHz |
 | `air_db` | -12 to 12 | 0 | high shelf at 6 kHz |
 | `output_db` | -24 to 12 | 0 | level |
 
-- **Factory Presets:** 20 male (82 to 165 Hz, Formant Scale 0.90 to 1.07) and 20 female (165 to 245 Hz, 1.07 to 1.20). They are read-only. Female Formant Scales sit a little under the textbook average (1.14 for an average woman here), because a voice moved from a man's sounds more real with a slightly smaller Formant shift; the biggest male voices stop at 0.90, below which they turn boomy.
+- **Factory Presets:** 20 male (72 to 200 Hz, Formant Scale 0.86 to 1.14) and 20 female (about 155 to 245 Hz, 1.06 to 1.30). They are read-only. Only the four old voices (Grandfather, Older Man, Grandmother, Older Woman) have Tremor, and they have Rasp too.
+- **Every Preset sounds clearly different:** on M's USB recording (a 111 Hz male voice), rendered as 5.14 does, every Preset scores at least 3 on the Voice Difference meter (5.15) against the raw voice, and every pair of Presets at least 2. The values were found by a search that moved each Preset only within a band around its character (pitch ±12%, Formant Scale ±0.05, the tone knobs ±2.5 dB) and kept Tremor to the old voices. (The first versions changed a male speaker very little: Grandfather scored 2.3 against M's own voice and 120 of 780 pairs were under 2.)
 - Targets above an octave from the speaker are held at the octave: from a 108 Hz voice, Soprano (245 Hz) comes out at about 216 Hz.
 - **User Presets:** saved in the user's folder. A User Preset with the same name as a Factory Preset hides it; deleting the User Preset brings the Factory one back.
 - **Choosing** a Preset puts its Voice Settings in use. Turning a knob makes it *edited*; the title says so.
@@ -120,16 +126,13 @@ A Preset is a name, a group, a description and these Voice Settings:
 
 ### 5.6 Recording
 
-- **Record** (or Ctrl R) starts two WAV files at once in the Recording Folder:
-  - `YYYY-MM-DDTHHMMSS-raw.wav`: the microphone as it was, before any filter.
-  - `YYYY-MM-DDTHHMMSS-changed-<Preset>.wav`: the Changed Voice.
-- Both are mono, at the device's sample rate, in 16-bit, 24-bit (default) or 32-bit float.
-- **Lined up:** the start of the Changed Recording skips the Shifter's latency, so sample *n* of both files is the same moment.
+- **Record** (or Ctrl R) saves the microphone as it was, before any filter, to `YYYY-MM-DDTHHMMSS-raw.wav` in the Recording Folder: mono, at the device's sample rate, in 16-bit, 24-bit (default) or 32-bit float.
+- **Only the raw file:** changed versions come from Render (5.14), with any voice, as often as wanted, and line up with the raw file. (Versions before 0.6 also saved `-changed-<Preset>.wav` while recording; M asked to record only raw. Those files still show as *Live* Tracks.)
 - Headers are kept up to date every second, so a crash leaves playable files.
-- Files are never written over. If either file can't be made, nothing records and the status line says why.
+- Files are never written over. If the file can't be made, nothing records and the status line says why.
 - **Disk full** or a write error stops the Recording and says so. If the disk is so slow that the 10-second queue fills, the files are finished and the panel says some sound was lost.
 - **Changing the sound devices** or sample rate stops a running Recording first.
-- **Stop** finishes the files a moment later; the panel says "Saved …" with both names.
+- **Stop** finishes the file a moment later; the panel says "Saved …" with its name, and the new Recording is chosen in the list.
 - **Open folder** opens the Recording Folder (made if needed) in the file manager.
 
 ### 5.7 Playback
@@ -138,7 +141,9 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 
 - **List:** every Track in the Recording Folder, one line each with its length: *Raw* (`<stamp>-raw.wav`), *Live: Preset* (`<stamp>-changed-<Preset>.wav`) and *Render: Preset* (`<stamp>-rendered-<Preset>.wav`, or `<stamp>-rendered-<Preset> (<render stamp>).wav` for a later Render of the same Preset). Newest Recording first; its Tracks sit together, raw, live, then Renders in the order they were made, and only the first shows the date and time. Files whose names don't follow these patterns are left out. (The first versions showed one line per Recording with Raw and Changed buttons; M asked for one line per file.)
 - **When it updates:** at start, when a Recording is finished (it is then chosen), after a delete, when the Recording Folder changes, and on *Refresh*.
-- **Choose** a Track with a click; double-click plays it at once. When a Recording is finished, its live Track is chosen.
+- **Choose** a Track with a click; double-click plays it at once. When a Recording is finished, it is chosen.
+- **Checkboxes:** each line has one. *Select all* ticks every line, and turns into *Deselect all* once all are ticked. *Delete selected (N)…* deletes every ticked file, and a ticked Render's settings file, after one question that says how many files. Ticks of files that are gone are dropped.
+- **Difference from:** under the buttons, the Voice Difference (5.15) between the chosen Track and another, at first the raw Track of the same Recording, so it says how far the voice was changed. A list picks any other Track. Files are measured on a worker thread and remembered, so the panel never waits; "measuring…" shows meanwhile. The tooltip gives each trait.
 - **Play / Stop** (or Space): plays the chosen Track from the position bar. Stop leaves the bar where it was; Play goes on from there. At the end of the file the bar goes back to the start.
 - **Position bar:** shows where it is and how long it is; dragging jumps there.
 - **Volume** (`playback_db`, -40 to +12 dB, default 0): how loud Recordings play, without changing the files. It glides over one buffer, so moving it never clicks. A meter beside it shows the level after the volume.
@@ -223,6 +228,22 @@ A Render changes a saved Raw Recording afterwards, with any voice. M asked for i
 - **When done:** the status line says so, the list is read again and the new Track is chosen. A failure (the raw file can't be read, the disk is full) is said on the status line.
 - **voice-changer-render** (5.12) renders the same way by default; `--live` runs a file as the live app would.
 
+### 5.15 Voice Difference
+
+A meter for how different two voices sound, from 0 to 10. M asked for it: the same audio scores 0, a little girl against an old man 10, a young man against an old man about 5; and every Preset should score at least 2 against every other.
+
+- **Traits measured** on each recording, from its loud parts only:
+  - *Pitch:* the median, every 10 ms (YIN on a 12 kHz copy).
+  - *Formants:* the spectral envelope by linear prediction (order 18 on a 16 kHz copy, 32 ms frames, averaged over frames within 30 dB of the loudest), on a 1/24-octave grid from 150 Hz to 6 kHz with its tilt removed. The Formant difference is the slide of one envelope against the other, 300 Hz to 4 kHz, that matches best. (The first version used the long-term spectrum, whose single harmonics hid the Formants of high voices.)
+  - *Clarity:* how alike the voice is to itself one period later, between 1 and 5 kHz, as a harmonics-to-noise ratio. Breath and Rasp lower it.
+  - *Brightness:* the slope of the long-term spectrum, 150 Hz to 6 kHz, in dB per octave.
+  - *Melody:* the pitch's spread (the middle half of its range).
+  - *Tremor:* the RMS of the pitch around its own 250 ms running median, readings more than 2 semitones off left out as detector slips.
+- **Units:** each difference is divided by what a listener clearly hears: pitch 4 semitones, Formants 1.5 semitones, clarity 5 dB, brightness 2 dB per octave, melody 3 semitones, tremor 0.25 semitone. The distance is the square root of the sum of squares.
+- **Score** = 10·tanh(0.329·d^1.155), fitted so that made-up speakers land on M's anchors: a second take of the same speaker about 0.3, a young man against an old man about 4.6, a little girl against an old man about 9.9.
+- **Limits:** the meter knows voices only by these traits; it hears neither accent, words nor personality, and two different people with the same traits score low. It needs a few seconds of speech; without any voice it gives 0. Scores between recordings made with different microphones include the microphones' own sound.
+- **voice-changer-compare** `A.wav B.wav` prints the score and each trait; with more files, a table of every pair; `--profile A.wav` prints the traits as JSON.
+
 ## 6. Settings and saved files
 
 | File | Where | Format |
@@ -250,9 +271,12 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; the Own Pitch is the median of what was heard, unmoved by phrase starts and octave errors, and follows a new voice within half a minute; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
 - **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
 - **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
-- **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
+- **Recording:** WAV round trip in each format; never overwrite; bad files; the file name; every microphone sample recorded and only the raw file made; finished after the audio stops; a folder that can't be made.
+- **Voice Difference:** the same recording 0, another take under 1, young man against old man 4 to 6, girl against old man over 9; symmetric; rises with each trait; breath lowers clarity, Tremor raises the tremor trait, Formants are measured through a pitch change; no voice gives 0; the score curve.
+- **Presets:** only the old voices have Tremor, and they have Rasp.
+- **Tremor and Rasp:** Tremor wobbles the pitch by about ±0.7 semitone, Rasp makes the waveform differ from one period to the next, and neither moves the pitch overall.
 - **Render:** the whole-clip pitch follows the voice without octave errors or flicker; one steady gain reaches Auto Level's target and ignores pauses; the changed sound lines up with the raw one and hits the target pitch; stopping returns "stopped"; file names keep the raw timestamp, add the voice, and add the Render's time instead of overwriting; the file and its settings file are saved, a second Render beside it, a stopped one leaves nothing; a job runs on its own thread; the panel renders the chosen Recording's raw file and names an edited voice "(edited)".
-- **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
+- **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; scanning a folder and a missing one; the length from the header alone; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
 - **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
 - **Panel:** the Sound devices box is in the main window; draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
@@ -311,8 +335,11 @@ None right now.
 
 ## 13. Glossary
 
+- **Voice Difference:** how different two voices sound, 0 to 10 (5.15).
+- **Rasp:** roughness from uneven timing and strength from one vibration to the next; a Voice Setting (5.3).
+- **Tremor:** a slow, uneven wobble of pitch and level, the sign of an old voice; a Voice Setting (5.3).
 - **Changed Voice:** the sound after the Voice Chain.
-- **Changed Recording:** the WAV file of the Changed Voice.
+- **Changed Recording:** a WAV file of the Changed Voice: a Render, or a Live Track from versions before 0.6.
 - **Auto Level:** the Microphone stage's own gain that brings speech to an even level (5.2).
 - **Clip light:** the light that shows the microphone itself reached full scale (5.2).
 - **Compare:** passing the microphone through unchanged, to hear the difference.
@@ -341,7 +368,7 @@ None right now.
 - **Preset:** a named Target Voice with a description and a group.
 - **Raw Recording:** the WAV file of the microphone as it was.
 - **Recordings box:** the part of the panel that lists Recordings and plays them back (5.7).
-- **Recording:** one Raw Recording and one Changed Recording made together.
+- **Recording:** a Raw Recording made by Record; changed versions are Renders of it.
 - **Render:** a Changed Track made afterwards from a Raw Recording, with the whole clip's pitch and level known first (5.14).
 - **Recording Folder:** where Recordings go.
 - **Shifter:** the step that moves Pitch and Formants.
