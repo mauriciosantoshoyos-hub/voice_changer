@@ -61,3 +61,4 @@
 - **Changed:** added the Input Filters (5.17): high-pass, EQ, de-esser, compressor, output level and Limiter, each with a switch, kept in ui.json; the Limiter moved to the end of the Microphone stage; two meters (In and Recorded); the Raw Recording is now saved after the Microphone stage; Render turns the filters off but for the high-pass and the Limiter.
 - **Why:** M asked for "common voice track filters, like compressor, gain" on the recording, and asked why the raw recording was faint while the meter looked fine. The meter showed the sound after Mic Gain and Auto Level; the file was saved before them. M's microphone arrives at about -50 dBFS.
 - **Decided:** one file per recording, after the filters (no untouched copy); defaults on and gentle; Gate before the compressor.
+- **v0.8, later the same day:** the Input Filters' sliders became knobs, grouped per stage under each switch, at M's ask ("make the voice filters knobs... so much easier to read").

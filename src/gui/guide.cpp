@@ -57,7 +57,7 @@ std::vector<GuideSection> guideSections() {
           "Attack and Release how fast it moves, and Makeup adds the level back. The number beside it shows how "
           "much it turns down now.",
           "- Output Level, then the Limiter, which keeps every peak under -1 dB.",
-          "Double-click any slider to put it back."}},
+          "Each stage is a row of knobs, like the voice knobs, dimmed while its switch is off. Double-click a knob to put it back."}},
         {"Your voice",
          {"The app changes your voice relative to how you already sound, so it needs to know a little about you.",
           "- Lower or Higher: your kind of voice. It tells the app how big your throat and mouth are.",

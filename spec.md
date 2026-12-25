@@ -279,7 +279,7 @@ Robot and monster sound, after the Tone filters, in this order. Each field is of
 
 ### 5.17 Input Filters
 
-The usual chain for recording a voice, in the Microphone stage, so the Raw Recording is clean and at a good level. M asked for "common voice track filters, like compressor, gain". They are part of the microphone, not of a Preset, and are kept in the settings across launches. They sit in a folding *Filters* section of the Microphone box; each stage has its own switch; double-click puts a slider back.
+The usual chain for recording a voice, in the Microphone stage, so the Raw Recording is clean and at a good level. M asked for "common voice track filters, like compressor, gain". They are part of the microphone, not of a Preset, and are kept in the settings across launches. They sit in a folding *Filters* section of the Microphone box, one group per stage: its switch and name on a line, then its knobs (the same knob as the Voice Settings, with the value and unit under it), dimmed while the stage is off. M asked for knobs because they are easier to read than sliders. Double-click puts a knob back.
 
 | Stage | Fields (ui.json `input_filters`) | Default | What it does |
 |---|---|---|---|
@@ -290,7 +290,7 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 | Output | `filters_output_db` (-24 to 12) | 0 dB | the filtered level, before the Limiter |
 | Limiter | `limiter_on` | on | 5.2 |
 
-- **Readouts:** beside De-esser and Compressor, how many dB each turns down now.
+- **Readouts:** beside De-esser and Compressor, "turning down N dB" now; beside the Limiter while it works.
 - **Order:** high-pass, Mic Gain, Auto Level, Gate, EQ, de-esser, compressor, output, Limiter. The Gate comes before the compressor, so the compressor's makeup never raises the room.
 - **Switching** a stage glides: the high-pass crossfades over 10 ms, EQ gains and makeup glide to 0 dB, the de-esser and compressor let go at their release. With every stage off, the sound passes exactly as it came, only the Limiter's look-ahead (1 ms) late.
 - **Level:** with the defaults, speech from a -50 dBFS microphone with 12 dB of Mic Gain records at about -24 dBFS (measured on test speech), 25 dB louder than before v0.8.

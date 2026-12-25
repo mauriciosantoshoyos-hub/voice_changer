@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
+#include <utility>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -238,81 +240,95 @@ void drawDevices(PanelState& state, const HostInfo& host, const Style& s) {
     ui::endCard();
 }
 
-/// One labelled slider in the Filters, flowing onto the next line when the row is full. Double-click resets it.
-void filterSlider(const Style& s, const char* label, const char* id, float& value, FilterRange range, float fallback,
-                  const char* text, bool log, const char* help) {
-    ui::flow(ImGui::CalcTextSize(label).x + 8.5f * s.px);
-    ImGui::BeginGroup();
+std::string hzOrKhzText(float v) { return v >= 1000.f ? format("%.1f kHz", v / 1000.f) : format("%.0f Hz", v); }
+std::string thresholdText(float v) { return format("%.0f dB", v); }
+std::string ratioText(float v) { return format("%.1f:1", v); }
+std::string msText(float v) { return v < 10.f ? format("%.1f ms", v) : format("%.0f ms", v); }
+
+// The Input Filters' knobs. See spec: Input Filters.
+const FilterSettings kFilterDefaults{};
+const ui::KnobSpec kHighPassKnob{"fhp", "Below", kHighPassRange.min, kHighPassRange.max, kFilterDefaults.highPassHz, true, hzOrKhzText,
+                                 "Sound below this is removed. 80 Hz suits most voices; up to 120 Hz for a thin, close microphone."};
+const ui::KnobSpec kLowKnob{"flow", "Low", kEqRange.min, kEqRange.max, 0.f, false, dbText, "Body: a shelf below 120 Hz."};
+const ui::KnobSpec kMidKnob{"fmid", "Mid", kEqRange.min, kEqRange.max, 0.f, false, dbText,
+                            "A bell at the Mid Hz: down to clear boxiness, up for clarity."};
+const ui::KnobSpec kMidHzKnob{"fmidhz", "Mid Hz", kMidHzRange.min, kMidHzRange.max, kFilterDefaults.midHz, true, hzOrKhzText,
+                              "Where the Mid bell sits."};
+const ui::KnobSpec kHighKnob{"fhigh", "High", kEqRange.min, kEqRange.max, 0.f, false, dbText, "Air: a shelf above 8 kHz."};
+const ui::KnobSpec kDeEssKnob{"fdeess", "Above", kDeEssThresholdRange.min, kDeEssThresholdRange.max, kFilterDefaults.deEssThresholdDb,
+                              false, thresholdText,
+                              "\"S\" sounds louder than this are turned down, at most 12 dB. Lower catches more."};
+const ui::KnobSpec kDeEssHzKnob{"fdeesshz", "S Hz", kDeEssHzRange.min, kDeEssHzRange.max, kFilterDefaults.deEssHz, true, hzOrKhzText,
+                                "Where the \"s\" sounds are: about 5 to 8 kHz."};
+const ui::KnobSpec kThresholdKnob{"fthr", "Threshold", kThresholdRange.min, kThresholdRange.max, kFilterDefaults.thresholdDb, false,
+                                  thresholdText, "Peaks louder than this are turned down."};
+const ui::KnobSpec kRatioKnob{"fratio", "Ratio", kRatioRange.min, kRatioRange.max, kFilterDefaults.ratio, true, ratioText,
+                              "How much: at 3:1, 3 dB over the threshold comes out 1 dB over. 2 to 4 sounds natural."};
+const ui::KnobSpec kAttackKnob{"fattack", "Attack", kAttackRange.min, kAttackRange.max, kFilterDefaults.attackMs, true, msText,
+                               "How fast it turns down. Slower keeps the start of each word crisp."};
+const ui::KnobSpec kReleaseKnob{"frelease", "Release", kReleaseRange.min, kReleaseRange.max, kFilterDefaults.releaseMs, true, msText,
+                                "How fast it lets go. Too fast pumps; too slow leaves quiet words quiet."};
+const ui::KnobSpec kMakeupKnob{"fmakeup", "Makeup", kMakeupRange.min, kMakeupRange.max, kFilterDefaults.makeupDb, false, dbText,
+                               "Adds back the level the compressor took."};
+const ui::KnobSpec kFilterOutKnob{"fout", "Level", kFilterOutputRange.min, kFilterOutputRange.max, 0.f, false, dbText,
+                                  "Raises or lowers the recording after the filters, before the Limiter."};
+
+/// One stage's title line: its switch, its name, and what it is doing now, if anything.
+/// @param on     The stage's switch; null for a stage that is always on.
+/// @param doing  How many dB it turns down now; below 0 shows nothing.
+void filterStage(const Style& s, const char* id, const char* name, bool* on, float doing, const char* help) {
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(7.f * s.px);
-    ImGui::SliderFloat(id, &value, range.min, range.max, text, log ? ImGuiSliderFlags_Logarithmic : 0);
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) value = fallback;
-    ImGui::EndGroup();
+    if (on) {
+        if (ui::toggle(s, id, *on)) *on = !*on;
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+    }
+    if (!on || *on) ImGui::TextUnformatted(name);
+    else ImGui::TextDisabled("%s off", name);
     ui::hint(help);
+    if (on && *on && doing >= 0.f) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("turning down %.0f dB", static_cast<double>(doing));
+        ui::hint("How much this stage is turning the sound down right now.");
+    }
 }
 
-/// One stage's switch and name, starting a new line. Returns whether the stage is on.
-bool filterStage(const Style& s, const char* id, const char* name, bool& on, const char* help) {
-    ImGui::AlignTextToFramePadding();
-    if (ui::toggle(s, id, on)) on = !on;
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    if (on) ImGui::TextUnformatted(name);
-    else ImGui::TextDisabled("%s", name);
-    ui::hint(help);
-    return on;
+/// A stage's knobs in a row that wraps, dimmed while the stage is off. Double-click a knob to put it back.
+void filterKnobs(const Style& s, bool on, std::initializer_list<std::pair<const ui::KnobSpec*, float*>> knobs) {
+    ImGui::BeginDisabled(!on);
+    bool first = true;
+    for (const auto& [spec, field] : knobs) {
+        if (!first) ui::flow(ui::kKnobW * s.px);
+        first = false;
+        if (const auto changed = ui::knob(s, *spec, *field)) *field = *changed;
+    }
+    ImGui::EndDisabled();
 }
 
-/// The Input Filters, in a folding section of the Microphone box. See spec: Input Filters.
+/// The Input Filters, in a folding section of the Microphone box, one group per stage. See spec: Input Filters.
 /// @param open Whether the section is unfolded; kept in the settings, so it stays as the user left it.
 void drawFilters(FilterSettings& f, bool& open, const HostInfo& host, const Style& s) {
     ImGui::SetNextItemOpen(open, ImGuiCond_Always);
     open = ImGui::CollapsingHeader("Filters: high-pass, EQ, de-esser, compressor, limiter");
     if (!open) return;
-    const FilterSettings d;
-    filterStage(s, "hp", "High-pass", f.highPassOn, "Removes rumble, handling noise and breath pops below its frequency.");
-    filterSlider(s, "Below", "##hphz", f.highPassHz, kHighPassRange, d.highPassHz, "%.0f Hz", true,
-                 "Sound below this is removed. 80 Hz suits most voices; up to 120 Hz for a thin, close microphone.");
-    filterStage(s, "eq", "EQ", f.eqOn, "Shapes the tone of the recording: body, clarity and air. All at 0 dB changes nothing.");
-    filterSlider(s, "Low", "##eqlow", f.lowDb, kEqRange, d.lowDb, "%+.1f dB", false, "Body: a shelf below 120 Hz.");
-    filterSlider(s, "Mid", "##eqmid", f.midDb, kEqRange, d.midDb, "%+.1f dB", false,
-                 "A bell at the frequency beside it: down to clear boxiness, up for clarity.");
-    filterSlider(s, "at", "##eqmidhz", f.midHz, kMidHzRange, d.midHz, "%.0f Hz", true, "Where the Mid bell sits.");
-    filterSlider(s, "High", "##eqhigh", f.highDb, kEqRange, d.highDb, "%+.1f dB", false, "Air: a shelf above 8 kHz.");
-    filterStage(s, "deess", "De-esser", f.deEssOn, "Turns down loud \"s\" and \"sh\" sounds, and only them.");
-    if (f.deEssOn && host.meters.deEssDb > 0.5f) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("-%.0f dB", static_cast<double>(host.meters.deEssDb));
-    }
-    filterSlider(s, "Above", "##deess", f.deEssThresholdDb, kDeEssThresholdRange, d.deEssThresholdDb, "%.0f dB", false,
-                 "\"S\" sounds louder than this are turned down, at most 12 dB. Lower catches more.");
-    filterSlider(s, "at", "##deesshz", f.deEssHz, kDeEssHzRange, d.deEssHz, "%.0f Hz", true,
-                 "Where the \"s\" sounds are: about 5 to 8 kHz.");
-    filterStage(s, "comp", "Compressor", f.compressorOn,
+    filterStage(s, "hp", "High-pass", &f.highPassOn, -1.f, "Removes rumble, handling noise and breath pops below its frequency.");
+    filterKnobs(s, f.highPassOn, {{&kHighPassKnob, &f.highPassHz}});
+    ImGui::Separator();
+    filterStage(s, "eq", "EQ", &f.eqOn, -1.f, "Shapes the tone of the recording: body, clarity and air. All at 0 dB changes nothing.");
+    filterKnobs(s, f.eqOn, {{&kLowKnob, &f.lowDb}, {&kMidKnob, &f.midDb}, {&kMidHzKnob, &f.midHz}, {&kHighKnob, &f.highDb}});
+    ImGui::Separator();
+    filterStage(s, "deess", "De-esser", &f.deEssOn, host.meters.deEssDb, "Turns down loud \"s\" and \"sh\" sounds, and only them.");
+    filterKnobs(s, f.deEssOn, {{&kDeEssKnob, &f.deEssThresholdDb}, {&kDeEssHzKnob, &f.deEssHz}});
+    ImGui::Separator();
+    filterStage(s, "comp", "Compressor", &f.compressorOn, host.meters.compressorDb,
                 "Evens out loud and quiet words, so the recording keeps a steady level.");
-    if (f.compressorOn) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("-%.0f dB", static_cast<double>(host.meters.compressorDb));
-        ui::hint("How much the compressor is turning down now.");
-    }
-    filterSlider(s, "Threshold", "##thr", f.thresholdDb, kThresholdRange, d.thresholdDb, "%.0f dB", false,
-                 "Peaks louder than this are turned down.");
-    filterSlider(s, "Ratio", "##ratio", f.ratio, kRatioRange, d.ratio, "%.1f:1", true,
-                 "How much: at 3:1, 3 dB over the threshold comes out 1 dB over. 2 to 4 sounds natural.");
-    filterSlider(s, "Attack", "##attack", f.attackMs, kAttackRange, d.attackMs, "%.1f ms", true,
-                 "How fast it turns down. Slower keeps the start of each word crisp.");
-    filterSlider(s, "Release", "##release", f.releaseMs, kReleaseRange, d.releaseMs, "%.0f ms", true,
-                 "How fast it lets go. Too fast pumps; too slow leaves quiet words quiet.");
-    filterSlider(s, "Makeup", "##makeup", f.makeupDb, kMakeupRange, d.makeupDb, "%+.0f dB", false,
-                 "Adds back the level the compressor took.");
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Output");
-    ui::hint("The level of the filtered microphone, before the Limiter.");
-    filterSlider(s, "Level", "##fout", f.outputDb, kFilterOutputRange, d.outputDb, "%+.0f dB", false,
-                 "Raises or lowers the recording after the filters.");
-    filterStage(s, "lim", "Limiter", f.limiterOn,
+    filterKnobs(s, f.compressorOn, {{&kThresholdKnob, &f.thresholdDb}, {&kRatioKnob, &f.ratio}, {&kAttackKnob, &f.attackMs},
+                                    {&kReleaseKnob, &f.releaseMs}, {&kMakeupKnob, &f.makeupDb}});
+    ImGui::Separator();
+    filterStage(s, "fout", "Output", nullptr, -1.f, "The level of the filtered microphone, before the Limiter.");
+    filterKnobs(s, true, {{&kFilterOutKnob, &f.outputDb}});
+    ImGui::Separator();
+    filterStage(s, "lim", "Limiter", &f.limiterOn, host.meters.limitingDb > 0.5f ? host.meters.limitingDb : -1.f,
                 "Keeps every peak under -1 dB, so nothing before it can make the recording distort. Best left on.");
 }
 
