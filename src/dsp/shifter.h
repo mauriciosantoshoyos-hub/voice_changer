@@ -78,6 +78,14 @@ int shifterLatency(const ShifterState& s);
 /// @param out     Room for as many samples as `in` has.
 void runShifter(ShifterState& s, const ShiftControl& control, std::span<const float> in, std::span<float> out);
 
+/// @brief Take one pitch reading into the Shifter's current period, as it does 200 times a second.
+/// Readings far from the Own Pitch are ignored, a jump of over half an octave must be heard twice, and the
+/// voice counts as stopped only after three readings without pitch (15 ms).
+/// @param s The Shifter whose period changes.
+/// @param c Supplies the Own Pitch the reading is checked against.
+/// @param hz The reading in Hz; 0 when no pitch was heard.
+void takeShifterReading(ShifterState& s, const ShiftControl& c, float hz);
+
 /// @brief Return the offset, within ±`reach`, at which `x` around `candidate` looks most like it does
 /// around `previous`. Pitch marks then stay on the same point of each cycle. Exposed for tests.
 /// @param x         The signal, indexed so that both windows fit.

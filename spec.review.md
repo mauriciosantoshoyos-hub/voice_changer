@@ -1,5 +1,12 @@
 # Spec review log
 
+## v0.5 (2026-12-25)
+
+- **What:** the engine now runs and records all microphone sound and keeps the Changed Voice in a queue with a growing Cushion (5.9, 5.13); the Limiter looks ahead 1 ms and glides instead of stepping, with a 150 ms release (5.2); Auto Level aims at -24 dBFS, at most +18 dB (5.2); a voice counts as stopped after three missed pitch readings (5.3); latency is 46 ms; new tests for a bursty microphone and for the Limiter's gain.
+- **Why:** M asked why the sound still drops out and sounds crunchy, with a new raw and Older Man recording.
+- **Found:** every silent gap in the Older Man file is in the raw file too, at the same moments (1.0 s at the start, 1.8 s at 6.0 s, 0.2 s at 9.2 and 9.8 s, 1.1 s at 10.4 s): the Bluetooth headset's own noise cancelling muted the microphone. The live file was about 14 dB louder than the raw one, so the Limiter worked on loud syllables, and its instant gain steps flattened their starts: a render with +14 dB through the old Limiter has the same glitch at 5.48 s as the live file, and the new one doesn't. The old engine also threw away microphone sound that came in bursts and cut to silence on an underrun, which could cut pieces out of both Recordings and click while listening.
+- **Decided:** see "Decided here".
+
 ## v0.4 (2026-12-25)
 
 - **What:** added the Microphone stage and box (5.2: Mic Gain, Auto Level, Limiter, Clip light, the Gate moved out of Presets), the Grains engine as the default Shifter with the phase vocoder kept as Spectral (5.3), faster learning of the Own Pitch (5.4), retuned Formant Scales (5.5), dropout reporting (5.8, 5.9) and a section on real-time audio (5.13). Sections renumbered.

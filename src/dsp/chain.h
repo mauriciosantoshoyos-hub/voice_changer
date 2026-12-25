@@ -24,11 +24,15 @@ struct MicSettings {
 inline constexpr Range kMicGainRange{-12.f, 30.f, 0.f};
 /// @brief How far Auto Level may turn the microphone down and up, in dB.
 inline constexpr float kAutoLevelMinDb = -12.f;
-inline constexpr float kAutoLevelMaxDb = 24.f;
-/// @brief The level of speech that Auto Level aims for, in dB below full scale.
-inline constexpr float kAutoLevelTargetDb = -20.f;
+inline constexpr float kAutoLevelMaxDb = 18.f;
+/// @brief The level of speech that Auto Level aims for, in dB below full scale. Low enough to leave
+/// room for loud syllables, so the Limiter rarely has to work.
+inline constexpr float kAutoLevelTargetDb = -24.f;
 /// @brief The highest peak the Limiter lets through, as a factor (-1 dBFS).
 inline constexpr float kLimiterCeiling = 0.89f;
+/// @brief How far the Limiter looks ahead, in seconds: it turns down over this time instead of at once,
+/// because a sudden step in gain is heard as a click.
+inline constexpr float kLimiterLookaheadSeconds = 0.001f;
 /// @brief The level from which the microphone counts as clipping.
 inline constexpr float kClipLevel = 0.99f;
 
@@ -74,7 +78,11 @@ struct ChainState {
     BiquadCoeffs rumble;
     BiquadState rumbleState;
     float autoGainDb = 0.f, speechLevel = 0.f;
-    float limiterPeak = 0.f;
+    // The Limiter: the microphone sound, the gain each sample needs, and the gain after the release,
+    // over the look-ahead. Rings of the same length.
+    std::vector<float> limiterIn, limiterNeeded, limiterReleased;
+    std::size_t limiterAt = 0;
+    float limiterGain = 1.f;
     float gateLevel = 0.f, gateSmooth = 1.f, gateHold = 0.f;
     ShifterState shifter;       // runs always: it also hears the pitch
     SpectralState spectral;     // runs only while the Spectral engine is chosen
@@ -100,8 +108,10 @@ struct ChainState {
 /// @brief Return a Voice Chain for sound at `rate` Hz.
 ChainState makeChain(float rate);
 
-/// @brief Return how many samples the Voice Chain delays the sound by.
+/// @brief Return how many samples the Voice Chain delays the sound by: the Limiter's look-ahead plus the Shifter.
 int chainLatency(const ChainState& s);
+/// @brief Return how many samples the Limiter's look-ahead delays the microphone by, Compare included.
+int limiterLatency(const ChainState& s);
 
 /// @brief Return how many dB Auto Level should add for speech at `levelDb`, its current setting being `currentDb`,
 /// after `seconds` more of it. It rises slowly and falls faster, so a shout is tamed at once.

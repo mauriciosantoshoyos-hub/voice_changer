@@ -123,8 +123,10 @@ std::vector<GuideSection> guideSections() {
           "- A smaller buffer answers sooner but may crackle on a busy computer. 256 is a good start.",
           "- Voice engine: Grains (natural, the default) or Spectral (smoother on breath and noise). Compare them on a "
           "recording.",
-          "- Bluetooth headsets send the microphone in a narrow band, so voices sound duller through them. A wired "
-          "or USB microphone sounds better.",
+          "- Bluetooth headsets send the microphone as phone-call sound: a narrow band, often with its own noise "
+          "cancelling that mutes the quiet moments between words. Those gaps are already in the Raw Recording, "
+          "and the changed voice can only be as clean as what comes in. A wired or USB microphone sounds much "
+          "better.",
           "- If no microphone is found, Record is greyed out and the line at the bottom says why.",
           "- A\u2212 and A+ change the text size; the number puts it back to normal. Light and Dark switch the "
           "colors. The app remembers both."}},
@@ -136,6 +138,8 @@ std::vector<GuideSection> guideSections() {
           "- The voice sounds robotic or watery: make the shift smaller, lower the Gate, try the other voice engine in "
           "Settings, or speak a little closer to the microphone.",
           "- Clip lights up: turn the microphone's own level down in the system's sound settings.",
+          "- The voice cuts out or sounds rough on loud words: lower Gain until \"limiting\" seldom shows, and "
+          "check whether the Raw Recording has the same gaps (then they come from the microphone).",
           "- The voice is too quiet: raise Gain, or turn on Auto level.",
           "- The pitch shown under Your voice is wrong: press Start over, then talk normally for a few seconds."}},
     };

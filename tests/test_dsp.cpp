@@ -207,7 +207,7 @@ TEST_CASE("chain: learns the Own Pitch while learning is on") {
     CHECK(r.ownPitchHz == doctest::Approx(120.f).epsilon(0.02));  // starts over, then hears one block
 }
 
-TEST_CASE("chain: Compare passes the microphone through, after its gain, without delay") {
+TEST_CASE("chain: Compare passes the microphone through, after its gain, late only by the Limiter's look-ahead") {
     ChainState s = makeChain(48000.f);
     ChainControl c;
     c.bypass = true;
@@ -217,11 +217,14 @@ TEST_CASE("chain: Compare passes the microphone through, after its gain, without
     const auto in = test::sine(300.f, 48000.f, 0.08f, 0.2f);  // fits in one block
     std::vector<float> out(in.size());
     runChain(s, c, in, out);
-    const std::span<const float> tailIn = std::span<const float>(in).subspan(2400), tailOut = std::span<const float>(out).subspan(2400);
+    const std::size_t look = static_cast<std::size_t>(limiterLatency(s));
+    CHECK(look == 48);  // 1 ms
+    const std::span<const float> tailIn = std::span<const float>(in).subspan(2400, in.size() - 2400 - look);
+    const std::span<const float> tailOut = std::span<const float>(out).subspan(2400 + look);
     CHECK(test::rms(tailOut) == doctest::Approx(2.f * test::rms(tailIn)).epsilon(0.06));  // the rumble filter takes a little
     float dot = 0.f;
     for (std::size_t i = 0; i < tailIn.size(); ++i) dot += tailIn[i] * tailOut[i];
-    CHECK(dot / (test::rms(tailIn) * test::rms(tailOut) * static_cast<float>(tailIn.size())) > 0.9f);  // in step: no delay
+    CHECK(dot / (test::rms(tailIn) * test::rms(tailOut) * static_cast<float>(tailIn.size())) > 0.9f);  // in step after the look-ahead
 }
 
 TEST_CASE("mic: Auto Level rises slowly, falls fast, and holds in silence") {
@@ -276,7 +279,7 @@ TEST_CASE("chain: both engines change the pitch, and the delay is the same for b
     const auto in = test::vowel(120.f, formants, rate, 1.5f);
     for (const VoiceEngine engine : {VoiceEngine::Grains, VoiceEngine::Spectral}) {
         ChainState s = makeChain(rate);
-        CHECK(chainLatency(s) == static_cast<int>(std::lround(0.045f * rate)));
+        CHECK(chainLatency(s) == static_cast<int>(std::lround(0.045f * rate) + std::lround(kLimiterLookaheadSeconds * rate)));
         ChainControl c;
         c.engine = engine;
         c.voice.pitchHz = 180.f;
@@ -352,4 +355,50 @@ TEST_CASE("shifter: the Hann table matches the window") {
     CHECK(s.hann.front() == doctest::Approx(0.f));
     CHECK(s.hann[2048] == doctest::Approx(1.f));
     CHECK(s.hann[1024] == doctest::Approx(0.5f));
+}
+
+TEST_CASE("mic: the Limiter glides its gain down before a loud syllable, instead of stepping") {
+    // A sudden step in gain flattens the start of a loud syllable and is heard as a crunch.
+    const float rate = 48000.f;
+    ChainState s = makeChain(rate);
+    ChainControl c;
+    c.bypass = true;  // hear the microphone stage itself
+    c.learn = false;
+    c.mic.autoLevel = false;
+    c.mic.gateDb = kGateRange.min;
+    // A high tone, so the rumble filter hardly shifts its phase and out / in is the gain.
+    const auto soft = test::sine(2000.f, rate, 0.2f, 0.1f);
+    const auto loud = test::sine(2000.f, rate, 0.2f, 3.f);  // about 10 dB over the ceiling
+    std::vector<float> in(soft);
+    in.insert(in.end(), loud.begin(), loud.end());
+    std::vector<float> out(in.size());
+    for (std::size_t at = 0; at + 512 <= in.size(); at += 512) {
+        runChain(s, c, std::span<const float>(in).subspan(at, 512), std::span<float>(out).subspan(at, 512));
+    }
+    const std::size_t look = static_cast<std::size_t>(limiterLatency(s));
+    float highest = 0.f, biggestJump = 0.f, before = 1.f;
+    std::size_t beforeAt = soft.size() - 2400;
+    for (std::size_t i = beforeAt; i + look < out.size() - 512; ++i) {
+        highest = std::max(highest, std::fabs(out[i + look]));
+        const float x = in[i], amplitude = i < soft.size() ? 0.1f : 3.f;
+        if (std::fabs(x) < 0.5f * amplitude) continue;  // read the gain as out / in only near the peaks
+        const float gain = out[i + look] / x;
+        biggestJump = std::max(biggestJump, std::fabs(gain - before) / static_cast<float>(i - beforeAt));
+        before = gain;
+        beforeAt = i;
+    }
+    CHECK(highest <= kLimiterCeiling + 1e-3f);
+    CHECK(biggestJump < 0.05f);  // per sample; the old Limiter dropped by about 0.7 at once
+}
+
+TEST_CASE("pitch: the Shifter keeps the voice through two missed readings") {
+    ShifterState s = makeShifter(48000.f);
+    ShiftControl c;
+    c.ownPitchHz = 120.f;
+    takeShifterReading(s, c, 120.f);
+    takeShifterReading(s, c, 0.f);
+    takeShifterReading(s, c, 0.f);
+    CHECK(s.period == doctest::Approx(400.f));
+    takeShifterReading(s, c, 0.f);
+    CHECK(s.period == 0.f);
 }

@@ -60,10 +60,30 @@ void learn(ChainState& s, float heardHz, float seconds) {
     s.learnedPitch = followOwnPitch(s.learnedPitch, heardHz, seconds, settle);
 }
 
+/// Run one sample through the look-ahead Limiter and return it, the look-ahead later and turned down if needed.
+/// The gain reaches what a peak needs by the time the peak comes out, gliding there over the look-ahead,
+/// so nothing passes the ceiling and the gain never steps (which would click). See spec: Microphone.
+float limitSample(ChainState& s, float x, float release, float& lowest) {
+    const std::size_t n = s.limiterIn.size(), at = s.limiterAt;
+    s.limiterIn[at] = x;
+    const float delayed = s.limiterIn[(at + 1) % n];  // the oldest: the look-ahead ago
+    const float a = std::fabs(x);
+    s.limiterNeeded[at] = a > kLimiterCeiling ? kLimiterCeiling / a : 1.f;
+    const float held = *std::min_element(s.limiterNeeded.begin(), s.limiterNeeded.end());
+    s.limiterGain = held < s.limiterGain ? held : follow(s.limiterGain, held, release);
+    s.limiterReleased[at] = s.limiterGain;
+    float sum = 0.f;
+    for (const float g : s.limiterReleased) sum += g;
+    const float gain = std::min(1.f, sum / static_cast<float>(n));
+    s.limiterAt = (at + 1) % n;
+    lowest = std::min(lowest, gain);
+    return delayed * gain;
+}
+
 /// Mic Gain, Auto Level, Limiter and Gate on one block, in place. Fills the microphone part of `report`.
 void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, ChainReport& report) {
     const float rate = s.rate;
-    const float speechK = coefficient(0.3f, rate), limiterRelease = coefficient(0.1f, rate);
+    const float speechK = coefficient(0.3f, rate), limiterRelease = coefficient(0.15f, rate);
     const float gateAttack = coefficient(0.002f, rate), gateRelease = coefficient(0.15f, rate);
     const float gateHoldSamples = 0.1f * rate;
     const float manual = dbToGain(mic.gainDb);
@@ -75,13 +95,8 @@ void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, Cha
         s.micGain = follow(s.micGain, manual, gainGlide);
         const float y = r.y * s.micGain;
         s.speechLevel = follow(s.speechLevel, y * y, speechK);
-        float z = y * dbToGain(s.autoGainDb);
-        // Limiter: instant attack, so nothing passes the ceiling; a slow release, so it doesn't pump.
-        const float a = std::fabs(z);
-        s.limiterPeak = a > s.limiterPeak ? a : follow(s.limiterPeak, a, limiterRelease);
-        const float lim = s.limiterPeak > kLimiterCeiling ? kLimiterCeiling / s.limiterPeak : 1.f;
-        limiting = std::min(limiting, lim);
-        z *= lim;
+        // A slow release, so the Limiter doesn't pump.
+        const float z = limitSample(s, y * dbToGain(s.autoGainDb), limiterRelease, limiting);
         report.micPeak = std::max(report.micPeak, std::fabs(z));
         // Gate: open at once, stay open 100 ms after the level falls, then close gently.
         const float level = std::fabs(z);
@@ -119,6 +134,10 @@ ChainState makeChain(float rate) {
     ChainState s;
     s.rate = rate;
     s.rumble = highPass(70.f, 0.707f, rate);
+    const std::size_t look = static_cast<std::size_t>(std::lround(kLimiterLookaheadSeconds * rate)) + 1;
+    s.limiterIn.assign(look, 0.f);
+    s.limiterNeeded.assign(look, 1.f);
+    s.limiterReleased.assign(look, 1.f);
     s.shifter = makeShifter(rate);
     s.spectral = makeSpectral(rate);
     s.delay.assign(static_cast<std::size_t>(std::max(1, shifterLatency(s.shifter) - spectralLatency(s.spectral))), 0.f);
@@ -128,7 +147,9 @@ ChainState makeChain(float rate) {
     return s;
 }
 
-int chainLatency(const ChainState& s) { return shifterLatency(s.shifter); }
+int limiterLatency(const ChainState& s) { return static_cast<int>(s.limiterIn.size()) - 1; }
+
+int chainLatency(const ChainState& s) { return shifterLatency(s.shifter) + limiterLatency(s); }
 
 ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const float> in, std::span<float> out) {
     const std::size_t n = std::min<std::size_t>(in.size(), kMaxBlock);

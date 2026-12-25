@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.4
+# Voice Changer: Spec v0.5
 
 ## 1. Goal
 
@@ -60,14 +60,14 @@ A clean microphone signal matters more than anything after it. The *Microphone* 
 - **Level meter:** the microphone after Mic Gain, Auto Level and the Limiter: what the voice changer hears.
 - **Clip light:** lights for two seconds whenever the microphone itself reaches full scale (0.99), before any of the app's processing. No setting in the app can repair that, so the light's tooltip and a red line under the box say to turn the microphone's own level down in the system's sound settings (for example pavucontrol).
 - **Mic Gain** (`mic_gain_db`, -12 to +30 dB, default 0): added first. Changes glide over 10 ms.
-- **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -20 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +24 dB. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds.
-- **Limiter:** after both, an instant-attack, 100 ms-release peak limiter with a ceiling of -1 dBFS, so raising the gain can't make the voice distort. "limiting N dB" shows while it works.
+- **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -24 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +18 dB. The target leaves about 20 dB of room for loud syllables, so the Limiter seldom works. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds.
+- **Limiter:** after both, a peak limiter with a ceiling of -1 dBFS, a 1 ms look-ahead and a 150 ms release, so raising the gain can't make the voice distort. It sees each peak 1 ms early and glides its gain down over that millisecond, so the gain never steps: a sudden step flattens the start of a loud syllable and is heard as a crunch (the first version did this). Everything after it, Compare included, is 1 ms later. "limiting N dB" shows while it works.
 - **Gate** (`gate_db`, -90 to -20, default -65; -90 is off): 2 dB down for each dB under the threshold, at most 40 dB down, with a 100 ms hold and a 150 ms release, so quiet word endings survive. It is a microphone setting, not part of a Preset, because it depends on the room. "gate closed" shows while it holds sound back.
 - The Raw Recording is the microphone before all of this, so it can be changed again later.
 
 ### 5.3 Shifter
 
-Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Formants independently, and both delay the sound by the same 45 ms (the Spectral engine is padded), so switching never changes the timing of Recordings.
+Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Formants independently, and both delay the sound by the same 45 ms (the Spectral engine is padded), on top of the Limiter's 1 ms, so switching never changes the timing of Recordings.
 
 **Grains** (the default): pitch-synchronous overlap-add (TD-PSOLA).
 
@@ -76,12 +76,12 @@ Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Form
 - For a Formant Ratio, each grain is squeezed or stretched in time by that ratio (read with interpolation), which moves its Formants.
 - Grains are made longer (up to 1.5 periods each side) when needed so that neighbours always overlap; each grain is scaled by spacing ÷ half-length, so the overlapping windows add up to the original level.
 - Where there is no pitch (breath, consonants, silence), grains are 5 ms apart and keep their own pace; only the Formant Ratio applies.
-- Pitch readings outside 1/2.5 to 2.5 times the Own Pitch are taken for errors; a jump of more than half an octave counts only when the next reading agrees; a voice counts as stopped after two readings (10 ms) without pitch.
+- Pitch readings outside 1/2.5 to 2.5 times the Own Pitch are taken for errors; a jump of more than half an octave counts only when the next reading agrees; a voice counts as stopped after three readings (15 ms) without pitch, because a noisy microphone misses one or two and flipping between voiced and unvoiced grains sounds rough.
 - Breath is band-limited noise (1.5 to 6.5 kHz) that follows the voice's level.
 
 **Spectral:** a peak-locked phase vocoder (Laroche and Dolson, 1999), 2048-sample FFT, 512-sample hop, with true-envelope Formant correction capped at +20 dB, as in the first version. Smoother on breathy and noisy sound, but more synthetic on clear speech.
 
-- **Latency:** 45 ms (2160 samples at 48 kHz) plus the two device buffers. The panel shows the total.
+- **Latency:** 46 ms (2208 samples at 48 kHz: 45 ms of Shifter and 1 ms of Limiter look-ahead) plus the Cushion and the two device buffers. The panel shows the total.
 - **Limits:** Pitch Ratio 0.5 to 2, Formant Ratio 0.6 to 1.6.
 
 ### 5.4 Own Voice and Learn My Pitch
@@ -154,15 +154,17 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 - Until the user has turned Listen on once, the panel shows "Put on headphones before you turn on Listen."
 - **Voice meter** shows the Changed Voice, -60 to 0 dB. The microphone's meter is in the Microphone box (5.2).
 - **Listening fades** in and out over one buffer when Listen or its level changes, so it never clicks.
-- When a dropout happens (5.9), a red line says so for five seconds and suggests a bigger buffer. The first three seconds after start are left out, because sound cards often stumble once while they start.
+- When a dropout happens (5.9), a red line says for five seconds that Listen paused, that Recordings keep everything, and that a bigger buffer may help if it happens often. The first three seconds after start are left out, because sound cards often stumble once while they start.
 
 ### 5.9 Sound devices
 
-- **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz), the buffer (128 to 1024, which sets the delay and the safety margin), and the Voice Engine. It shows the delay from mouth to ear and how many dropouts happened.
+- **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz), the buffer (128 to 1024, which sets the delay and the safety margin), and the Voice Engine. It shows the delay from mouth to ear, how many dropouts happened, and the Cushion.
 - A chosen device that isn't there falls back to the default. A device that is unplugged makes the app open again what is there; one that appears is used when nothing was open.
 - **No microphone:** Record is disabled and says why; the status line names the problem.
 - **No output:** listening is impossible, recording still works.
-- **Dropouts:** when the microphone is late, the output is silent for that block and an underrun is counted. When it runs ahead (two cards never run at exactly the same speed), what piles up beyond two buffers is dropped, so the delay stays short. If the output side stops taking sound altogether, the microphone's blocks are thrown away and counted as overruns; the microphone thread never waits.
+- **Every sample is recorded:** each playback block first runs *all* the microphone sound that has arrived through the Voice Chain and the Recorder, however bursty it came (a Bluetooth headset sends several blocks at once, then none). Only the listening side waits or skips; the Recordings never lose a sample. (The first versions threw away whatever piled up beyond two buffers, which cut pieces out of both Recordings.)
+- **The Cushion:** the Changed Voice waits in a queue, and Listen starts only once one buffer of Cushion is there. When the queue runs dry (an underrun, counted as a dropout), Listen fades out over 64 samples, waits for the queue to fill again, and fades back in; the Cushion then grows by half plus a buffer, at most 100 ms. After 30 s without a dropout it shrinks by a tenth, never below one buffer. When more than twice the Cushion piles up (two cards never run at exactly the same speed), Listen skips ahead to the Cushion with a 64-sample crossfade, so the delay stays short without a click.
+- **Overruns:** if the playback side stops taking sound altogether, the microphone's blocks are thrown away and counted as overruns; the microphone thread never waits.
 
 ### 5.10 Panel
 
@@ -198,7 +200,7 @@ The rules the audio path follows, so the sound never stutters, clicks or drifts:
 
 - **Nothing on the audio threads waits.** The capture and playback callbacks never allocate memory, take a lock, log, or touch a file. Every buffer the Voice Chain, the Shifters and the Player use is made before the sound starts (`makeChain`, `makeShifter`, `makeSpectral`).
 - **Lock-free queues between threads:** microphone samples from the capture thread to the playback thread; settings from the panel to the audio thread; the two Recording streams from the audio thread to the Recorder, which writes to disk on its own thread with ten seconds of room; finished clips from the panel to the Player by publishing a pointer, freed by the main thread only after the audio thread has finished two more blocks. Every atomic used there is checked at compile time to be lock-free.
-- **Buffering:** the buffer size in Settings sets the delay and the margin. The microphone queue is kept at most two buffers deep, so two sound cards that run at slightly different speeds never let the delay grow. Underruns and overruns are counted and shown (5.8, 5.9).
+- **Buffering:** the buffer size in Settings sets the delay and the margin. All microphone sound is processed and recorded at once; the Changed Voice waits in a queue whose Cushion grows after a dropout and shrinks when all is well, and that skips ahead with a crossfade when two cards drift apart (5.9). Every start, pause and skip of Listen fades, so none clicks. Underruns and overruns are counted and shown (5.8, 5.9).
 - **One sample rate:** both devices are opened at the rate chosen in Settings, and SDL converts when a card can't do it, so the Voice Chain never mixes rates. Recordings are written at that rate. A Recording played at another rate is resampled with a cubic (Catmull-Rom) curve.
 - **Parameter smoothing:** Preset changes glide over 80 ms, tone and level over 30 ms, Mic Gain over 10 ms; Compare crossfades over 10 ms; the listening level ramps over a buffer. Nothing jumps, so nothing clicks.
 - **Denormals:** the audio callbacks flush denormal numbers to zero, so decaying filters never slow the processor down.
@@ -228,12 +230,12 @@ The app writes no log files. Problems go to the status line, and the few that ha
 
 `ctest --test-dir build` runs them all. They need no sound card and no display.
 
-- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows and ignores octave jumps; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, without delay); knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
-- **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; a full-scale microphone is reported as clipping; settings are clamped.
+- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows and ignores octave jumps; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
+- **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
 - **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
 - **Playback:** Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
-- **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device.
+- **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
 - **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
 - **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
 - **Guide:** every section has a title and text; every knob, button and term a beginner needs is mentioned; Start here is open at first.
@@ -283,6 +285,8 @@ None right now.
 - **Female Presets got a slightly smaller Formant shift** (and the typical woman's Formant Scale is 1.14), and male ones stop at 0.90, for more natural results from a male voice.
 - **The delay is 45 ms** (from 32 ms) so grains of voices down to 70 Hz fit.
 - **Recordings are read whole into memory** for playback: simple and safe on the audio thread; fine for clips of a few minutes.
+- **Recordings keep every sample:** the Voice Chain runs all the microphone sound that arrives and only Listen waits, so a late or bursty microphone never cuts a Recording; a bigger delay on Listen (the Cushion, at most 100 ms) is the price.
+- **A 1 ms look-ahead Limiter and a lower Auto Level target (-24 dBFS, at most +18 dB):** the instant Limiter clicked on loud syllables at high gain.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
@@ -292,7 +296,8 @@ None right now.
 - **Auto Level:** the Microphone stage's own gain that brings speech to an even level (5.2).
 - **Clip light:** the light that shows the microphone itself reached full scale (5.2).
 - **Compare:** passing the microphone through unchanged, to hear the difference.
-- **Dropout:** a moment of silence because sound didn't arrive in time (an underrun) or was thrown away (an overrun).
+- **Cushion:** Changed Voice held back before it is heard, so a microphone that sends in bursts doesn't make Listen stutter (5.9).
+- **Dropout:** a moment where Listen pauses because sound didn't arrive in time (an underrun), or where microphone sound was thrown away because nothing took it (an overrun). Recordings are not cut by underruns.
 - **Factory Preset:** a Preset that comes with the app; read-only.
 - **Formant:** a resonance of the throat and mouth; where they lie tells a listener how big the speaker is.
 - **Formant Ratio:** how far the Shifter moves the Formants: Formant Scale ÷ Own Formant Scale.

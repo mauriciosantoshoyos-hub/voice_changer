@@ -50,8 +50,9 @@ void takeReading(ShifterState& s, const ShiftControl& c, float hz) {
     const bool plausible = hz >= std::max(kLowestPitchHz, own / 2.5f) && hz <= own * 2.5f;
     if (!plausible) hz = 0.f;
     if (hz <= 0.f) {
-        // Two readings without pitch, 10 ms, before a voice counts as stopped: a single miss is usually an error.
-        if (++s.unvoicedCount >= 2) s.period = 0.f;
+        // Three readings without pitch, 15 ms, before a voice counts as stopped: one or two misses are
+        // usually errors on a noisy microphone, and flipping between voiced and unvoiced grains sounds rough.
+        if (++s.unvoicedCount >= 3) s.period = 0.f;
         return;
     }
     s.unvoicedCount = 0;
@@ -182,6 +183,8 @@ float breath(ShifterState& s, float amount, float y) {
 }
 
 }  // namespace
+
+void takeShifterReading(ShifterState& s, const ShiftControl& c, float hz) { takeReading(s, c, hz); }
 
 int bestAlignment(std::span<const float> x, std::size_t previous, std::size_t candidate, int halfWidth, int reach) {
     int best = 0;

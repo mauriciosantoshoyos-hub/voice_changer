@@ -21,9 +21,10 @@ struct EngineMeters {
     float autoGainDb = 0.f, limitingDb = 0.f;
     float heardPitchHz = 0.f, ownPitchHz = 0.f;
     float gateGain = 1.f;
-    int dropouts = 0;   // how often the microphone was late: the output got silence (an underrun)
-    int overruns = 0;   // how often microphone sound was thrown away because the output wasn't taking it
+    int dropouts = 0;   // how often the microphone was late, so Listen paused (an underrun)
+    int overruns = 0;   // how often microphone sound was thrown away because nothing was taking it
     float latencyMs = 0.f;
+    float cushionMs = 0.f;  // the Cushion: changed sound held back to ride out a late microphone
 };
 
 /// @brief The link between the microphone, the Voice Chain, the speakers and the Recorder.
@@ -64,6 +65,10 @@ public:
 private:
     /// Run one block through the chain and the Recorder; `out` receives the Changed Voice.
     void processBlock(std::span<const float> in, std::span<float> out);
+    /// Run everything the microphone has delivered and queue the result to be heard.
+    void processWaiting();
+    /// Fill `out` from the heard queue, starting, pausing and catching up smoothly. See spec: Real-time audio.
+    void takeHeard(std::span<float> out);
 
     Recorder& recorder_;
     Player player_;
@@ -73,8 +78,13 @@ private:
     RingBuffer<float, 1u << 15> input_;
     RingBuffer<ChainControl, 64> controls_;
     ChainControl control_;  // audio thread's copy
-    bool primed_ = false;   // audio thread: enough microphone sound waits to start
+    bool primed_ = false;   // audio thread: the Cushion is full, so Listen plays
     std::vector<float> in_, out_;
+    // Audio thread: the Changed Voice waiting to be heard, as a ring. Only the playback thread touches it.
+    std::vector<float> heardQueue_;
+    std::size_t heardRead_ = 0, heardCount_ = 0;
+    std::atomic<int> cushion_{0};  // samples of the Cushion; grows after each dropout
+    double cleanSeconds_ = 0.0;    // audio thread: time since the last dropout, to shrink the Cushion again
 
     std::atomic<bool> monitor_{false};
     std::atomic<float> monitorGain_{1.f};

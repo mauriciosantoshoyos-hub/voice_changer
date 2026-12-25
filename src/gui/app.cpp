@@ -373,7 +373,8 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     }
     if (ImGui::GetTime() < state.glitchShownUntil) {
         ImGui::PushStyleColor(ImGuiCol_Text, s.theme.record);
-        ImGui::TextWrapped("The sound dropped out. A bigger buffer in Settings may help.");
+        ImGui::TextWrapped("Listen paused for a moment: the microphone was late. Recordings keep everything. If it "
+                           "happens often, a bigger buffer in Settings may help.");
         ImGui::PopStyleColor();
     }
 
@@ -527,6 +528,9 @@ void drawSettings(PanelState& state, const HostInfo& host, const Style& s) {
     ui::hint("Smaller buffers answer sooner but may crackle on a busy computer.");
     ImGui::TextDisabled("Delay from mouth to ear: about %.0f ms", static_cast<double>(host.meters.latencyMs));
     ImGui::TextDisabled("Dropouts so far: %d late from the microphone, %d thrown away", host.meters.dropouts, host.meters.overruns);
+    ImGui::TextDisabled("Cushion against a late microphone: %.0f ms", static_cast<double>(host.meters.cushionMs));
+    ui::hint("Changed sound held back so a microphone that sends in bursts, like a Bluetooth headset, doesn't "
+             "make Listen stutter. It grows after each dropout, up to 100 ms, and shrinks again when all is well.");
     ui::hint("A dropout is a moment of silence because the computer was too busy. If the numbers keep growing, "
              "choose a bigger buffer.");
     ImGui::Separator();
