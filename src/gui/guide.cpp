@@ -11,7 +11,10 @@ std::vector<GuideSection> guideSections() {
           "2. Under Your voice, choose Lower if you have a typical man's voice, Higher for a typical woman's.",
           "3. Pick a voice in the list on the left, for example Everyday Woman or Everyday Man.",
           "4. Turn on Listen and talk normally for a few seconds. The app learns how high you speak.",
-          "5. Press Record when you are ready. Press it again to stop."},
+          "5. Press Record when you are ready. Press it again to stop. The recording shows up under Recordings, "
+          "where you can play it back.",
+          "Click a heading here to open or close it. The \u00BB at the top right of this Guide, or Guide at the top "
+          "of the window, folds it away to a thin strip; the \u00AB on the strip opens it again."},
          true},
         {"Your voice",
          {"The app changes your voice relative to how you already sound, so it needs to know a little about you.",
@@ -70,6 +73,15 @@ std::vector<GuideSection> guideSections() {
           "float files.",
           "- Ctrl R starts and stops recording too.",
           "- Listen doesn't need to be on to record."}},
+        {"Playing back recordings",
+         {"The Recordings box lists everything you recorded, newest first, with the voice used and the length.",
+          "- Click a recording to choose it, then press Play (or Space). Double-click plays it at once.",
+          "- Raw and Changed pick which file you hear. Switch while it plays to compare your own voice with the new "
+          "one at the same moment.",
+          "- Drag the bar to jump to another place.",
+          "- Listen is muted while a recording plays, so you don't hear yourself over it.",
+          "- Delete removes both files of the chosen recording. It asks first.",
+          "- Refresh looks again, for example after you moved files in the folder."}},
         {"Listening and feedback",
          {"Listen plays the changed voice in your headphones while you speak. Always use headphones: speakers feed "
           "back into the microphone and howl.",

@@ -73,7 +73,8 @@ void Engine::render(float* stereo, int frames) {
         input_.pop(discard);
     }
     if (!primed_ && waiting >= frames) primed_ = true;
-    const bool monitor = monitor_.load(std::memory_order_relaxed);
+    // While a Recording plays, the live voice keeps running (and recording) but isn't heard over it.
+    const bool monitor = monitor_.load(std::memory_order_relaxed) && !player_.playing();
     const float gain = monitorGain_.load(std::memory_order_relaxed);
     for (int done = 0; done < frames;) {
         const int n = std::min(frames - done, kMaxBlock);
@@ -95,6 +96,7 @@ void Engine::render(float* stereo, int frames) {
         }
         done += n;
     }
+    player_.mix(stereo, frames, rate_);
 }
 
 void Engine::pump() {

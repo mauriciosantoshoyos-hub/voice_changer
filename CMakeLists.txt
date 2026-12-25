@@ -31,8 +31,10 @@ add_library(vc_core STATIC
   src/dsp/shifter.cpp
   src/dsp/voice.cpp
   src/engine/engine.cpp
+  src/engine/player.cpp
   src/presets/preset.cpp
   src/tape/recorder.cpp
+  src/tape/takes.cpp
   src/tape/wav.cpp
   src/core/prefs.cpp
 )
@@ -69,6 +71,7 @@ add_executable(vc_tests
   tests/test_presets.cpp
   tests/test_prefs.cpp
   tests/test_tape.cpp
+  tests/test_takes.cpp
 )
 target_include_directories(vc_tests SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/doctest)
 target_compile_definitions(vc_tests PRIVATE VC_SOURCE_PRESET_DIR="${CMAKE_SOURCE_DIR}/presets")

@@ -92,8 +92,8 @@ void drawTopBar(PanelState& state, const Style& s) {
     const float width = 24.5f * s.px;
     ImGui::SameLine(std::max(right - width, ImGui::GetCursorPosX() + s.px));
     if (ui::button(s, "Guide", state.prefs.showGuide)) state.prefs.showGuide = !state.prefs.showGuide;
-    ui::hint(state.prefs.showGuide ? "Hide the Guide." : "Show the Guide: what every part of the app does, and how to "
-                                                         "make a voice sound real.");
+    ui::hint(state.prefs.showGuide ? "Fold the Guide away to a thin strip." : "Open the Guide: what every part of the app does, "
+                                                                              "and how to make a voice sound real.");
     ImGui::SameLine();
     if (ui::button(s, "A\u2212")) state.prefs = withFontChange(state.prefs, -1);
     ui::hint("Smaller text (Ctrl −)");
@@ -328,6 +328,97 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     ui::endCard();
 }
 
+void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
+    ui::beginCard(s, "recordings", "Recordings", CardKind::Level, 0.f);
+    if (state.takes.empty()) {
+        ImGui::TextDisabled("No recordings yet. Press Record above, then they show up here.");
+        if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
+        ui::endCard();
+        return;
+    }
+    const float rows = static_cast<float>(std::min<std::size_t>(state.takes.size(), 6));
+    ImGui::BeginChild("takes", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y),
+                      ImGuiChildFlags_FrameStyle);
+    for (const TakeRow& row : state.takes) {
+        const Take& t = row.take;
+        const bool chosen = t.timestamp == state.chosenTake;
+        ImGui::PushID(t.timestamp.c_str());
+        if (ImGui::Selectable(takeTitle(t.timestamp).c_str(), chosen, ImGuiSelectableFlags_AllowDoubleClick)) {
+            if (!chosen) {
+                state.chosenTake = t.timestamp;
+                state.cursorSeconds = 0.0;
+                if (host.playing) state.requests.togglePlay = true;  // stop the one that played
+            }
+            if (ImGui::IsMouseDoubleClicked(0) && !host.playing) state.requests.togglePlay = true;
+        }
+        const float x = ImGui::GetItemRectMin().x - ImGui::GetWindowPos().x;
+        ImGui::SameLine(x + 11.f * s.px);
+        ImGui::TextUnformatted(t.preset.empty() ? "(raw only)" : t.preset.c_str());
+        ImGui::SameLine(std::max(x + 22.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
+        ImGui::TextDisabled("%s", clockText(row.seconds).c_str());
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+
+    const TakeRow* row = findTake(state.takes, state.chosenTake);
+    ImGui::BeginDisabled(!row || !host.hasOutput);
+    if (ui::button(s, host.playing ? "\u25A0  Stop" : "\u25B6  Play", host.playing, ImVec2(6.f * s.px, 0))) state.requests.togglePlay = true;
+    ImGui::EndDisabled();
+    ui::hint(!host.hasOutput ? "There is nothing to play on. Choose headphones or speakers in Settings."
+                             : "Play the chosen recording from the bar's position (Space). Listen is muted while it plays.");
+    ImGui::SameLine();
+    const auto sideButton = [&](const char* label, TakeSide side, const std::filesystem::path& file) {
+        ImGui::BeginDisabled(!row || file.empty());
+        if (ui::button(s, label, state.side == side) && state.side != side) {
+            state.side = side;
+            if (host.playing) state.requests.switchSide = true;
+        }
+        ImGui::EndDisabled();
+    };
+    sideButton("Raw", TakeSide::Raw, row ? row->take.raw : std::filesystem::path{});
+    ui::hint("Your microphone as it was.");
+    ImGui::SameLine(0, 0);
+    sideButton("Changed", TakeSide::Changed, row ? row->take.changed : std::filesystem::path{});
+    ui::hint("The changed voice. Switching while it plays keeps the place, so you can compare.");
+    const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
+    const double at = host.playing ? host.playSeconds : state.cursorSeconds;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!row || host.playing);
+    if (ui::litButton("Delete\u2026", row && !host.playing, s.theme.danger, s.theme.onDanger)) state.askDeleteTake = true;
+    ImGui::EndDisabled();
+    ui::hint("Delete both files of the chosen recording. It asks first.");
+    ImGui::SameLine();
+    if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
+    ui::hint("Look for recordings again, for example after you moved files in the folder.");
+    float position = static_cast<float>(at);
+    const std::string label = clockText(at) + " / " + clockText(length);
+    ImGui::SetNextItemWidth(-1.f);
+    ImGui::BeginDisabled(!row || length <= 0.0);
+    if (ImGui::SliderFloat("##position", &position, 0.f, static_cast<float>(std::max(length, 0.01)), label.c_str())) {
+        state.cursorSeconds = position;
+        if (host.playing) state.requests.seekTo = position;
+    }
+    ImGui::EndDisabled();
+    ui::hint("Drag to jump to another place.");
+    ui::endCard();
+}
+
+void drawDeleteTake(PanelState& state, const Style& s) {
+    if (state.askDeleteTake) ImGui::OpenPopup("Delete recording");
+    state.askDeleteTake = false;
+    if (!ImGui::BeginPopupModal("Delete recording", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const TakeRow* row = findTake(state.takes, state.chosenTake);
+    ImGui::Text("Delete the recording from %s, both the raw and the changed file?", takeTitle(state.chosenTake).c_str());
+    ImGui::TextUnformatted("This can't be undone.");
+    if (ui::litButton("Delete", true, s.theme.danger, s.theme.onDanger)) {
+        if (row) state.requests.deleteTake = row->take;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ui::button(s, "Keep it") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void drawSettings(PanelState& state, const HostInfo& host, const Style& s) {
     if (state.askSettings) ImGui::OpenPopup("Settings");
     state.askSettings = false;
@@ -453,10 +544,36 @@ void drawGuideLine(const std::string& line, const Style& s) {
     ImGui::PopTextWrapPos();
 }
 
+/// The folded Guide: a thin strip with one button that opens it again.
+void drawGuideStrip(PanelState& state, const Style& s) {
+    const CardColors& c = s.theme.card(CardKind::Note);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, c.fill);
+    ImGui::PushStyleColor(ImGuiCol_Border, c.border);
+    ImGui::BeginChild("guidestrip", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, 0.3f * s.px));
+    const bool openIt = ui::button(s, "\u00AB", false, ImVec2(-1, 1.6f * s.px));
+    ImGui::PopStyleVar();
+    if (openIt) state.prefs.showGuide = true;
+    ui::hint("Open the Guide");
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    // "Guide" written downwards, one letter under the other, so the strip says what it is.
+    const char* letters[] = {"G", "u", "i", "d", "e"};
+    for (int i = 0; i < 5; ++i)
+        ui::textAt(s.bold, ImVec2(p.x, p.y + static_cast<float>(i) * 1.2f * s.px), ImGui::GetContentRegionAvail().x, 0.5f, packColor(c.title), letters[i]);
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+}
+
 void drawGuide(PanelState& state, const Style& s) {
     ui::beginCard(s, "guide", "Guide", CardKind::Note, -1.f);
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.f, ImGui::GetStyle().FramePadding.y));
+    const bool fold = ui::button(s, "\u00BB", false, ImVec2(ImGui::GetFrameHeight(), 0));
+    ImGui::PopStyleVar();
+    if (fold) state.prefs.showGuide = false;
+    ui::hint("Fold the Guide away to a thin strip.");
     ImGui::PushStyleColor(ImGuiCol_Text, s.theme.muted);
-    ImGui::TextWrapped("How to use Voice Changer. Hide it with Guide at the top.");
+    ImGui::TextWrapped("How to use Voice Changer. Click a heading to open or close it.");
     ImGui::PopStyleColor();
     ImGui::BeginChild("guidetext", ImVec2(0, 0), ImGuiChildFlags_None);
     for (const GuideSection& section : guideSections()) {
@@ -471,7 +588,6 @@ void drawGuide(PanelState& state, const Style& s) {
     }
     ImGui::EndChild();
     ui::endCard();
-    (void)state;
 }
 
 void drawStatus(const PanelState& state, const HostInfo& host) {
@@ -491,7 +607,20 @@ void handleKeys(PanelState& state) {
     if (ImGui::IsKeyPressed(ImGuiKey_R)) state.requests.toggleRecording = true;
 }
 
+/// Space plays and stops the chosen Recording, unless a text field has the keyboard.
+void handlePlayKey(PanelState& state) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || io.KeyCtrl || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !state.chosenTake.empty()) state.requests.togglePlay = true;
+}
+
 }  // namespace
+
+const TakeRow* findTake(const std::vector<TakeRow>& rows, const std::string& timestamp) {
+    for (const TakeRow& r : rows)
+        if (r.take.timestamp == timestamp) return &r;
+    return nullptr;
+}
 
 const Preset* findPreset(const PresetList& list, const std::string& name) {
     for (const Preset& p : list.presets)
@@ -544,6 +673,7 @@ std::string clockText(double seconds) {
 void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, const Fonts& fonts) {
     const Style s{theme, fonts.px, fonts.bold, fonts.small};
     handleKeys(state);
+    handlePlayKey(state);
     const ImGuiViewport* view = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(view->WorkPos);
     ImGui::SetNextWindowSize(view->WorkSize);
@@ -558,28 +688,34 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     drawPresetList(state, s);
     ImGui::EndChild();
     ImGui::SameLine();
-    // The Guide sits beside the controls when there is room, and takes their place when there isn't.
+    // The open Guide sits beside the controls when there is room, and takes their place when there isn't.
+    // Folded, it is a thin strip at the right.
     const float rest = ImGui::GetContentRegionAvail().x;
+    const bool open = state.prefs.showGuide;
     const bool besides = rest >= 52.f * s.px;
-    const float guideW = besides ? std::min(26.f * s.px, 0.4f * rest) : rest;
-    if (!state.prefs.showGuide || besides) {
-        const float controlsW = state.prefs.showGuide ? rest - guideW - ImGui::GetStyle().ItemSpacing.x : 0.f;
+    const float guideW = !open ? 2.6f * s.px : besides ? std::min(26.f * s.px, 0.4f * rest) : rest;
+    if (!open || besides) {
+        const float controlsW = rest - guideW - ImGui::GetStyle().ItemSpacing.x;
         ImGui::BeginChild("right", ImVec2(controlsW, -statusH), ImGuiChildFlags_None);
         drawOwnVoice(state, host, s);
         drawTargetVoice(state, host, s);
         drawListenAndRecord(state, host, s);
+        drawRecordings(state, host, s);
         ImGui::EndChild();
-        if (state.prefs.showGuide) ImGui::SameLine();
+        ImGui::SameLine();
     }
-    if (state.prefs.showGuide) {
-        ImGui::BeginChild("guidecolumn", ImVec2(guideW, -statusH), ImGuiChildFlags_None);
+    ImGui::BeginChild("guidecolumn", ImVec2(guideW, -statusH), ImGuiChildFlags_None);
+    if (open) {
         drawGuide(state, s);
-        ImGui::EndChild();
+    } else {
+        drawGuideStrip(state, s);
     }
+    ImGui::EndChild();
     drawStatus(state, host);
     drawSettings(state, host, s);
     drawSaveAs(state, s);
     drawDelete(state, s);
+    drawDeleteTake(state, s);
     ImGui::End();
 }
 

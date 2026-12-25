@@ -1,5 +1,11 @@
 # Spec review log
 
+## v0.3 (2026-12-25)
+
+- **What:** added Playback (5.6): a Recordings box that lists Recordings, plays the raw or the changed file, switches at the same moment, seeks and deletes. The Guide now folds to a thin strip instead of disappearing. Sections renumbered.
+- **Why:** M asked to play back clips in the app, and to make the help panel collapsible.
+- **Decided:** Listen is muted during playback; files are read whole into memory; Space plays and stops; the » and « buttons fold and open the Guide.
+
 ## v0.2 (2026-12-25)
 
 - **What:** added the Guide (5.9), the `show_guide` setting, its tests and the glossary entry. First launch now uses Everyday Man's own Voice Settings, so it no longer shows as edited.

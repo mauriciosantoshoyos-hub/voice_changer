@@ -10,6 +10,8 @@
 #include "standalone/audio_io.h"
 #include "standalone/display_scale.h"
 #include "tape/recorder.h"
+#include "tape/takes.h"
+#include "tape/wav.h"
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
@@ -101,6 +103,59 @@ void toggleRecording(PanelState& panel, Recorder& recorder, const Engine& engine
     if (const auto e = recorder.start(files, static_cast<int>(engine.sampleRate()), panel.prefs.recordingBits)) say(panel, describe(*e));
 }
 
+/// Read the Recordings in the folder, newest first, and keep the chosen one chosen if it is still there.
+void rescanTakes(PanelState& panel) {
+    panel.takes.clear();
+    for (const Take& t : scanTakes(recordingDir(panel.prefs))) {
+        const Result<WavInfo> info = readWavInfo(takeFile(t, TakeSide::Raw));
+        panel.takes.push_back({t, valueOf(info) ? valueOf(info)->seconds() : 0.0});
+    }
+    if (!findTake(panel.takes, panel.chosenTake)) {
+        panel.chosenTake = panel.takes.empty() ? std::string{} : panel.takes.front().take.timestamp;
+        panel.cursorSeconds = 0.0;
+    }
+}
+
+/// Start the chosen Recording at `seconds`, from the side the panel shows. Says why when it can't.
+void playTake(PanelState& panel, Player& player, double seconds) {
+    const TakeRow* row = findTake(panel.takes, panel.chosenTake);
+    if (!row) return;
+    const std::filesystem::path file = takeFile(row->take, panel.side);
+    Result<MonoSound> sound = readWav(file);
+    if (const Error* e = errorOf(sound)) {
+        say(panel, describe(*e));
+        panel.requests.rescanTakes = true;
+        return;
+    }
+    const double length = static_cast<double>(valueOf(sound)->samples.size()) / valueOf(sound)->sampleRate;
+    player.play(std::move(std::get<MonoSound>(sound)), seconds >= length - 0.05 ? 0.0 : seconds);
+}
+
+/// Do what the panel asked about playback.
+void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
+    PanelRequests& r = panel.requests;
+    if (r.deleteTake) {
+        player.stop();
+        const Result<int> done = deleteTake(*r.deleteTake);
+        if (const Error* e = errorOf(done)) say(panel, describe(*e));
+        else say(panel, "Deleted the recording from " + takeTitle(r.deleteTake->timestamp));
+        r.rescanTakes = true;
+    }
+    if (r.rescanTakes) rescanTakes(panel);
+    if (r.togglePlay) {
+        if (player.playing()) {
+            panel.cursorSeconds = player.position();
+            player.stop();
+        } else {
+            playTake(panel, player, panel.cursorSeconds);
+        }
+    }
+    if (r.switchSide && player.playing()) playTake(panel, player, player.position());
+    if (r.seekTo && player.playing()) player.seek(*r.seekTo);
+    // At the end of the file, the bar goes back to the start.
+    if (wasPlaying && !player.playing() && !r.togglePlay) panel.cursorSeconds = 0.0;
+}
+
 /// Load the Presets, and choose the first one when the chosen one is gone. Reports unreadable files.
 void reloadPresets(PanelState& panel, bool firstTime) {
     panel.presets = loadPresets(factoryPresetDir(), userPresetDir());
@@ -161,6 +216,9 @@ int run(const std::string& presetName) {
     host.inputs = AudioIo::devices(true);
     host.outputs = AudioIo::devices(false);
 
+    rescanTakes(panel);
+    std::string scannedDir = recordingDir(panel.prefs).string();
+    bool wasPlaying = false;
     ChainControl sent{};
     bool sentAny = false;
     double changedAt = 0.0;
@@ -178,6 +236,11 @@ int run(const std::string& presetName) {
 
         // The panel asks for things by changing its state.
         if (panel.requests.toggleRecording) toggleRecording(panel, recorder, engine);
+        if (recordingDir(panel.prefs).string() != scannedDir) {
+            scannedDir = recordingDir(panel.prefs).string();
+            panel.requests.rescanTakes = true;
+        }
+        handlePlayback(panel, engine.player(), wasPlaying);
         if (panel.requests.reloadPresets) reloadPresets(panel, false);
         if (panel.requests.refreshDevices) {
             host.inputs = AudioIo::devices(true);
@@ -192,6 +255,7 @@ int run(const std::string& presetName) {
         panel.requests = {};
         if (reopen || !sameAudio(applied, panel.prefs)) {
             if (recorder.recording()) recorder.stop();  // a new rate would make the files wrong
+            engine.player().stop();
             audio.open(panel.prefs);
         }
         if (applied.fontSize != panel.prefs.fontSize || applied.dark != panel.prefs.dark) {
@@ -224,7 +288,21 @@ int run(const std::string& presetName) {
         host.finishing = recorder.busy() && !recorder.recording();
         host.recordSeconds = recorder.seconds();
         host.recordingDir = recordingDir(panel.prefs).string();
-        while (const auto m = recorder.takeMessage()) say(panel, *m);
+        // A finished Recording says so: that is when the list needs to show it.
+        bool recorderSpoke = false;
+        while (const auto m = recorder.takeMessage()) {
+            say(panel, *m);
+            recorderSpoke = true;
+        }
+        if (recorderSpoke) {
+            rescanTakes(panel);
+            if (!panel.takes.empty()) panel.chosenTake = panel.takes.front().take.timestamp;
+        }
+        engine.player().collect(!audio.hasOutput());
+        wasPlaying = engine.player().playing();
+        host.playing = wasPlaying;
+        host.playSeconds = engine.player().position();
+        host.playLength = engine.player().length();
         applied = panel.prefs;
 
         ImGui_ImplOpenGL3_NewFrame();

@@ -61,6 +61,17 @@ struct MonoSound {
     std::vector<float> samples;
 };
 
+/// @brief How long a WAV file is, read from its header alone.
+struct WavInfo {
+    int sampleRate = 48000;
+    uint64_t frames = 0;
+    double seconds() const { return static_cast<double>(frames) / sampleRate; }
+};
+
+/// @brief Read a WAV file's rate and length without reading its sound.
+/// @return The facts, or an Error of kind NotFound or Invalid.
+Result<WavInfo> readWavInfo(const std::filesystem::path& path);
+
 /// @brief Read a 16, 24 or 32-bit WAV file with any number of channels, mixed down to mono.
 /// @return The sound, or an Error of kind NotFound or Invalid.
 Result<MonoSound> readWav(const std::filesystem::path& path);

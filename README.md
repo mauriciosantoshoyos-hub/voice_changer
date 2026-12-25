@@ -22,7 +22,7 @@ cmake --build build -j
 ./build/voice-changer
 ```
 
-Use headphones, then turn on *Listen*. The *Guide* on the right explains the rest.
+Use headphones, then turn on *Listen*. The *Guide* on the right explains the rest, and *Recordings* plays back what you recorded.
 
 ## Test
 

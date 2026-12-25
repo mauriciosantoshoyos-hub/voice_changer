@@ -45,3 +45,8 @@ TEST_CASE("prefs: the font changes a point at a time, within limits") {
 TEST_CASE("prefs: a missing own pitch starts from the voice type") {
     CHECK(parseUiPrefs(R"({"own_voice": "higher"})").ownPitchHz == 210.f);
 }
+
+TEST_CASE("prefs: a missing preset name means the default one, an empty one means none") {
+    CHECK(parseUiPrefs("{}").presetName == "Everyday Man");
+    CHECK(parseUiPrefs(R"({"preset": ""})").presetName.empty());
+}

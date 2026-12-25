@@ -3,6 +3,7 @@
 
 #include "core/ring_buffer.h"
 #include "dsp/chain.h"
+#include "engine/player.h"
 #include "tape/recorder.h"
 
 #include <atomic>
@@ -42,6 +43,8 @@ public:
     /// @brief Hear the Changed Voice (or not), at `gain`, as a factor.
     void setMonitor(bool on, float gain);
     EngineMeters meters() const;
+    /// @brief The Player whose Recording is mixed into the output. Listen is muted while it plays.
+    Player& player() { return player_; }
     /// @brief Run the chain from the main thread on whatever the microphone delivered, for when there is
     /// no sound card to ask for blocks. Recording still works then; nothing is heard.
     void pump();
@@ -59,6 +62,7 @@ private:
     void processBlock(std::span<const float> in, std::span<float> out);
 
     Recorder& recorder_;
+    Player player_;
     float rate_ = 48000.f;
     int blockFrames_ = 512;
     std::unique_ptr<ChainState> chain_;

@@ -1,8 +1,8 @@
-# Voice Changer: Spec v0.2
+# Voice Changer: Spec v0.3
 
 ## 1. Goal
 
-Voice Changer takes the sound of a microphone and changes the voice in it while you speak, so you sound like another person. It comes with 20 male and 20 female Presets, lets you save Presets of your own, and records the Raw Recording and the Changed Recording side by side.
+Voice Changer takes the sound of a microphone and changes the voice in it while you speak, so you sound like another person. It comes with 20 male and 20 female Presets, lets you save Presets of your own, and records the Raw Recording and the Changed Recording side by side, and plays them back.
 
 ## 2. Principle
 
@@ -27,6 +27,7 @@ One program, `voice-changer`, plus a command-line tool, `voice-changer-render`, 
 | Settings | `src/core/prefs.*`, `src/core/files.*` | ui.json, folders, timestamps, safe file names |
 | Engine | `src/engine/engine.*` | links the microphone, the Voice Chain, the output and the Recorder |
 | Recorder | `src/tape/recorder.*`, `src/tape/wav.*` | writes the two WAV files on a thread of its own |
+| Playback | `src/tape/takes.*`, `src/engine/player.*` | finds the Recordings in the folder; plays one on the output |
 | Panel | `src/gui/` | Dear ImGui panel, theme and widgets taken from Synthia |
 | Shell | `src/standalone/` | window, SDL audio devices, main loop, the render tool |
 
@@ -113,13 +114,29 @@ A Preset is a name, a group, a description and these Voice Settings:
 - **Stop** finishes the files a moment later; the panel says "Saved …" with both names.
 - **Open folder** opens the Recording Folder (made if needed) in the file manager.
 
-### 5.6 Listening
+### 5.6 Playback
+
+The *Recordings* box, under *Listen and record*, plays back what the app recorded.
+
+- **List:** every Recording in the Recording Folder, newest first: date and time, the Preset used ("(raw only)" when the changed file is missing) and the length. Files whose names don't follow the Recording pattern are left out.
+- **When it updates:** at start, when a Recording is finished (it is then chosen), after a delete, when the Recording Folder changes, and on *Refresh*.
+- **Choose** a Recording with a click; double-click plays it at once.
+- **Play / Stop** (or Space): plays the chosen Recording from the position bar. Stop leaves the bar where it was; Play goes on from there. At the end of the file the bar goes back to the start.
+- **Raw / Changed:** which file plays. Switching while it plays loads the other file at the same moment, so the two can be compared. A missing file's button is greyed out.
+- **Position bar:** shows where it is and how long it is; dragging jumps there.
+- **Listen is muted while a Recording plays,** so the live voice isn't heard over it. The live voice still runs and still records.
+- **Delete…** removes both files of the chosen Recording, after asking. Not while it plays.
+- The file is read whole into memory and played on the output, resampled if its rate differs from the output's. A file that can't be read gives a message on the status line and the list is read again.
+- **No output device:** Play is greyed out and says why.
+- Changing the sound devices stops playback.
+
+### 5.7 Listening
 
 - **Listen** (off at first) plays the Changed Voice on the output, with its own level (-40 to +6 dB) that doesn't change the Recording.
 - Until the user has turned Listen on once, the panel shows "Put on headphones before you turn on Listen."
 - **Meters** show the microphone and the Changed Voice, -60 to 0 dB. "gate closed" shows while the Gate holds sound back.
 
-### 5.7 Sound devices
+### 5.8 Sound devices
 
 - **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz) and the buffer (128 to 1024).
 - A chosen device that isn't there falls back to the default. A device that is unplugged makes the app open again what is there; one that appears is used when nothing was open.
@@ -127,28 +144,29 @@ A Preset is a name, a group, a description and these Voice Settings:
 - **No output:** listening is impossible, recording still works.
 - **Dropouts:** when the microphone is late, the output is silent for that block. When it runs ahead (two cards never run at exactly the same speed), what piles up beyond two buffers is dropped, so the delay stays short.
 
-### 5.8 Panel
+### 5.9 Panel
 
 - Left: the Preset list, grouped *Male voices*, *Female voices*, *Other voices*, with a search field. User Presets carry a dot.
-- Right, top to bottom: *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*. A status line at the bottom.
+- Middle, top to bottom: *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
+- Right: the Guide (5.10). A status line at the bottom.
 - Knobs work as in Synthia: drag, Shift for fine steps, double-click for the default, right-click to type a value. Every knob explains itself in its tooltip.
 - **Text size:** A− and A+ change it a point at a time (8 to 32), the number goes back to 16. Ctrl −, Ctrl + and Ctrl 0 do the same.
 - **Light and Dark** themes, chosen explicitly. Both, and the text size, are remembered.
 - **DPI:** the window and the text follow the desktop's Xft.dpi, or `VC_SCALE`.
 - **First launch:** Everyday Man is chosen with its own Voice Settings, Listen is off, the Guide is shown, the window has the same apparent size on any display.
 
-### 5.9 Guide
+### 5.10 Guide
 
 A beginner's tour of the app, because the panel is small and its words are short.
 
-- **Where:** a column on the right, beside the controls. When the window is too narrow for both (under 52 ems after the Preset list), the Guide takes the controls' place until it is hidden.
-- **Guide** in the top bar shows and hides it. It is shown on first launch, and whether it shows is remembered.
-- **Sections,** each folding open on its own: Start here (open at first: five steps from headphones to the first Recording), Your voice, Choosing a voice, The knobs (every knob), Making it believable, Saving your own presets, Recording (raw and changed files, lined up), Listening and feedback, Hear only the changed voice, Settings and sound devices, When something is wrong.
+- **Where:** a column on the right, beside the controls. When the window is too narrow for both (under 52 ems after the Preset list), the open Guide takes the controls' place until it is folded.
+- **Folding:** the » button at the top right of the Guide, or *Guide* in the top bar, folds it to a thin strip that reads "Guide" downwards. The « button on the strip, or *Guide* again, opens it. It is open on first launch, and whether it is open is remembered (`show_guide`).
+- **Sections,** each opening and closing with a click on its heading: Start here (open at first: five steps from headphones to the first Recording), Your voice, Choosing a voice, The knobs (every knob), Making it believable, Saving your own presets, Recording (raw and changed files, lined up), Playing back recordings, Listening and feedback, Hear only the changed voice, Settings and sound devices, When something is wrong.
 - **Hear only the changed voice:** Listen plays only the Changed Voice, never the microphone (Compare is the one exception). The section says to pick the headset as both devices in Settings, keep Compare off, turn off the headset's sidetone, and that some of one's real voice always reaches the ears through the head.
 - It uses the panel's text size and theme like everything else.
 - The text lives in `src/gui/guide.cpp` as plain data, so a test can check that every control is covered.
 
-### 5.10 voice-changer-render
+### 5.11 voice-changer-render
 
 `voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32]`
 
@@ -180,17 +198,19 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows slowly and ignores octave jumps; Shifter keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent; Voice Chain with blocks of odd sizes, learning, Start over, Compare; soft limit; Gate; clamping and NaN.
 - **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.4); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
+- **Playback:** Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; dropout counted; delay kept short; recording without an output device.
 - **Settings:** round trip; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
-- **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with and without the Guide, and in a narrow window; edited detection; the control sent to the audio thread; texts.
+- **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
 - **Guide:** every section has a title and text; every knob, button and term a beginner needs is mentioned; Start here is open at first.
 - **Not tested automatically:** a real microphone, real devices coming and going, listening quality by ear, the Guix build.
 
 ## 9. Milestones
 
 - **0.1:** everything above but the Guide.
-- **0.1.1 (this):** the Guide.
-- **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice; playing back the last Recording in the panel.
+- **0.1.1:** the Guide.
+- **0.1.2 (this):** Playback, and the Guide folding to a strip.
+- **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
 ## 10. Parked
 
@@ -199,6 +219,7 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - Following the pitch's range as well as its median ("expressiveness").
 - Whisper and age effects (jitter, shimmer).
 - Rendering a WAV file from the panel.
+- Streaming long Recordings from disk instead of reading them whole, and a level control for playback.
 
 ## 11. Open questions
 
@@ -219,7 +240,10 @@ None right now.
 - **Compare** (bypass) passes the microphone through undelayed.
 - **No log files;** the status line is enough for now.
 - **Everyday Man** is the first Preset on first launch.
-- **The Guide is a column beside the controls,** shown at first and hidden with one button, rather than a separate window or a step-by-step tour: it can be read while trying things.
+- **The Guide is a column beside the controls,** open at first and folded to a thin strip with one button, rather than a separate window or a step-by-step tour: it can be read while trying things.
+- **Playback is in the main window,** under recording, with Raw and Changed switching at the same moment, because comparing the two is the reason to listen back.
+- **Listen is muted during playback,** so the user hears the Recording and not themselves.
+- **Recordings are read whole into memory** for playback: simple and safe on the audio thread; fine for clips of a few minutes.
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
@@ -231,7 +255,7 @@ None right now.
 - **Formant:** a resonance of the throat and mouth; where they lie tells a listener how big the speaker is.
 - **Formant Ratio:** how far the Shifter moves the Formants: Formant Scale ÷ Own Formant Scale.
 - **Formant Scale:** the size of a voice's throat and mouth as a number: 1.00 is an average adult man, about 1.17 an average adult woman. Shown as *Voice size*.
-- **Guide:** the column that explains the app to a beginner (5.9).
+- **Guide:** the column that explains the app to a beginner (5.10).
 - **Gate:** the step that turns quiet sound down, so background noise isn't changed into noise.
 - **Learn My Pitch:** the app listening to the speaker and keeping the Own Pitch up to date.
 - **Listen:** playing the Changed Voice on the output while speaking.
@@ -242,6 +266,7 @@ None right now.
 - **Pitch Ratio:** how far the Shifter moves the pitch: Target Pitch ÷ Own Pitch.
 - **Preset:** a named Target Voice with a description and a group.
 - **Raw Recording:** the WAV file of the microphone as it was.
+- **Recordings box:** the part of the panel that lists Recordings and plays them back (5.6).
 - **Recording:** one Raw Recording and one Changed Recording made together.
 - **Recording Folder:** where Recordings go.
 - **Shifter:** the step that moves Pitch and Formants.

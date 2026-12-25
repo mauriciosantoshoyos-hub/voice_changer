@@ -96,7 +96,7 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.monitorDb = readFloat(j, "monitor_db", d.monitorDb);
     p.recordingDir = readText(j, "recording_dir");
     p.recordingBits = readInt(j, "recording_bits", d.recordingBits);
-    p.presetName = readText(j, "preset");
+    p.presetName = j.contains("preset") ? readText(j, "preset") : d.presetName;
     if (const auto it = j.find("voice"); it != j.end()) p.voice = readVoice(*it);
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
     p.showGuide = readBool(j, "show_guide", d.showGuide);

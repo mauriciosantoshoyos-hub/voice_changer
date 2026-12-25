@@ -115,14 +115,20 @@ bool WavWriter::close() {
     return std::fclose(file_.release()) == 0 && ok;
 }
 
-Result<MonoSound> readWav(const std::filesystem::path& path) {
-    const auto text = readTextFile(path);
-    if (!text) return Error{ErrorKind::NotFound, path.string()};
-    const auto* p = reinterpret_cast<const uint8_t*>(text->data());
-    const std::size_t size = text->size();
-    if (size < 12 || std::memcmp(p, "RIFF", 4) != 0 || std::memcmp(p + 8, "WAVE", 4) != 0)
-        return Error{ErrorKind::Invalid, path.string() + " is not a WAV file"};
+namespace {
+
+/// Where a WAV file's sound starts and how it is stored.
+struct Layout {
     int channels = 0, rate = 0, bits = 0;
+    std::size_t dataAt = 0;
+    uint64_t frames = 0;
+};
+
+/// Read the chunks at the start of a WAV file. `bytes` is the start of the file; `fileSize` its whole size.
+Result<Layout> parseLayout(const uint8_t* p, std::size_t size, uint64_t fileSize, const std::string& name) {
+    if (size < 12 || std::memcmp(p, "RIFF", 4) != 0 || std::memcmp(p + 8, "WAVE", 4) != 0)
+        return Error{ErrorKind::Invalid, name + " is not a WAV file"};
+    Layout l;
     uint32_t format = 0;
     for (std::size_t at = 12; at + 8 <= size;) {
         const uint32_t length = littleEndian(p + at + 4, 4);
@@ -130,26 +136,53 @@ Result<MonoSound> readWav(const std::filesystem::path& path) {
         if (std::memcmp(p + at, "fmt ", 4) == 0 && body + 16 <= size) {
             format = littleEndian(p + body, 2);
             if (format == 0xFFFE && body + 26 <= size) format = littleEndian(p + body + 24, 2);
-            channels = static_cast<int>(littleEndian(p + body + 2, 2));
-            rate = static_cast<int>(littleEndian(p + body + 4, 4));
-            bits = static_cast<int>(littleEndian(p + body + 14, 2));
+            l.channels = static_cast<int>(littleEndian(p + body + 2, 2));
+            l.rate = static_cast<int>(littleEndian(p + body + 4, 4));
+            l.bits = static_cast<int>(littleEndian(p + body + 14, 2));
         } else if (std::memcmp(p + at, "data", 4) == 0) {
-            const bool known = ((format == 1 && (bits == 16 || bits == 24)) || (format == 3 && bits == 32)) &&
-                               channels >= 1 && channels <= 16 && rate >= 8000 && rate <= 384000;
-            if (!known) return Error{ErrorKind::Invalid, path.string() + ": unsupported sample format"};
-            const std::size_t frame = static_cast<std::size_t>(channels * bits / 8);
-            const std::size_t frames = std::min<std::size_t>(length, size - body) / frame;
-            MonoSound sound{rate, std::vector<float>(frames)};
-            for (std::size_t i = 0; i < frames; ++i) {
-                float sum = 0.f;
-                for (int c = 0; c < channels; ++c) sum += sampleAt(p + body + i * frame + static_cast<std::size_t>(c * bits / 8), bits);
-                sound.samples[i] = sum / static_cast<float>(channels);
-            }
-            return sound;
+            const bool known = ((format == 1 && (l.bits == 16 || l.bits == 24)) || (format == 3 && l.bits == 32)) &&
+                               l.channels >= 1 && l.channels <= 16 && l.rate >= 8000 && l.rate <= 384000;
+            if (!known) return Error{ErrorKind::Invalid, name + ": unsupported sample format"};
+            l.dataAt = body;
+            const uint64_t frame = static_cast<uint64_t>(l.channels * l.bits / 8);
+            // The header may promise more than there is, if the recording was cut off.
+            l.frames = std::min<uint64_t>(length, fileSize - std::min<uint64_t>(fileSize, body)) / frame;
+            return l;
         }
         at = body + length + (length & 1u);
     }
-    return Error{ErrorKind::Invalid, path.string() + " has no sound in it"};
+    return Error{ErrorKind::Invalid, name + " has no sound in it"};
+}
+
+}  // namespace
+
+Result<WavInfo> readWavInfo(const std::filesystem::path& path) {
+    std::error_code ec;
+    const uint64_t size = std::filesystem::file_size(path, ec);
+    std::unique_ptr<std::FILE, FileCloser> f(ec ? nullptr : std::fopen(path.c_str(), "rb"));
+    if (!f) return Error{ErrorKind::NotFound, path.string()};
+    std::vector<uint8_t> head(65536);
+    head.resize(std::fread(head.data(), 1, head.size(), f.get()));
+    const Result<Layout> l = parseLayout(head.data(), head.size(), size, path.string());
+    if (const Error* e = errorOf(l)) return *e;
+    return WavInfo{valueOf(l)->rate, valueOf(l)->frames};
+}
+
+Result<MonoSound> readWav(const std::filesystem::path& path) {
+    const auto text = readTextFile(path);
+    if (!text) return Error{ErrorKind::NotFound, path.string()};
+    const auto* p = reinterpret_cast<const uint8_t*>(text->data());
+    const Result<Layout> parsed = parseLayout(p, text->size(), text->size(), path.string());
+    if (const Error* e = errorOf(parsed)) return *e;
+    const Layout& l = *valueOf(parsed);
+    const std::size_t frame = static_cast<std::size_t>(l.channels * l.bits / 8);
+    MonoSound sound{l.rate, std::vector<float>(static_cast<std::size_t>(l.frames))};
+    for (std::size_t i = 0; i < sound.samples.size(); ++i) {
+        float sum = 0.f;
+        for (int c = 0; c < l.channels; ++c) sum += sampleAt(p + l.dataAt + i * frame + static_cast<std::size_t>(c * l.bits / 8), l.bits);
+        sound.samples[i] = sum / static_cast<float>(l.channels);
+    }
+    return sound;
 }
 
 }  // namespace vc
