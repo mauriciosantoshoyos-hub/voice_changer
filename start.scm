@@ -13,6 +13,7 @@
 (use-modules (ice-9 match)
              (ice-9 format)
              (ice-9 ftw)
+             (ice-9 threads)              ; current-processor-count
              (srfi srfi-1))
 
 (define %repo-url "https://github.com/mauriciosantoshoyos-hub/voice_changer.git")
