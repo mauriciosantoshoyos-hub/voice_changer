@@ -16,9 +16,10 @@ namespace vc {
 /// @brief What the panel shows about the running sound. Read from atomics, so it is never torn by much.
 struct EngineMeters {
     float inputPeak = 0.f, outputPeak = 0.f;
-    float micPeak = 0.f;       // after Mic Gain, Auto Level and the Limiter
+    float micPeak = 0.f;       // after the whole Microphone stage: what is recorded
     int clips = 0;             // how many blocks the microphone itself clipped in, so far
     float autoGainDb = 0.f, limitingDb = 0.f;
+    float deEssDb = 0.f, compressorDb = 0.f;  // how much the de-esser and compressor turn down now
     float heardPitchHz = 0.f, ownPitchHz = 0.f;
     float gateGain = 1.f;
     int dropouts = 0;   // how often the microphone was late, so Listen paused (an underrun)
@@ -89,7 +90,7 @@ private:
     std::atomic<bool> monitor_{false};
     std::atomic<float> monitorGain_{1.f};
     std::atomic<float> inputPeak_{0.f}, outputPeak_{0.f}, micPeak_{0.f}, heard_{0.f}, own_{0.f}, gate_{1.f};
-    std::atomic<float> autoGain_{0.f}, limiting_{0.f};
+    std::atomic<float> autoGain_{0.f}, limiting_{0.f}, deEss_{0.f}, compressor_{0.f};
     std::atomic<int> clips_{0};
     std::atomic<int> dropouts_{0}, overruns_{0};
     float heardGain_ = 0.f;  // audio thread: the listening level the last block ended with

@@ -69,12 +69,12 @@ void learn(ChainState& s, float heardHz, float seconds) {
 /// Run one sample through the look-ahead Limiter and return it, the look-ahead later and turned down if needed.
 /// The gain reaches what a peak needs by the time the peak comes out, gliding there over the look-ahead,
 /// so nothing passes the ceiling and the gain never steps (which would click). See spec: Microphone.
-float limitSample(ChainState& s, float x, float release, float& lowest) {
+float limitSample(ChainState& s, float x, float ceiling, float release, float& lowest) {
     const std::size_t n = s.limiterIn.size(), at = s.limiterAt;
     s.limiterIn[at] = x;
     const float delayed = s.limiterIn[(at + 1) % n];  // the oldest: the look-ahead ago
     const float a = std::fabs(x);
-    s.limiterNeeded[at] = a > kLimiterCeiling ? kLimiterCeiling / a : 1.f;
+    s.limiterNeeded[at] = a > ceiling ? ceiling / a : 1.f;
     const float held = *std::min_element(s.limiterNeeded.begin(), s.limiterNeeded.end());
     s.limiterGain = held < s.limiterGain ? held : follow(s.limiterGain, held, release);
     s.limiterReleased[at] = s.limiterGain;
@@ -86,7 +86,9 @@ float limitSample(ChainState& s, float x, float release, float& lowest) {
     return delayed * gain;
 }
 
-/// Mic Gain, Auto Level, Limiter and Gate on one block, in place. Fills the microphone part of `report`.
+/// The Microphone stage on one block, in place: high-pass, Mic Gain and Auto Level, Gate, the Input Filters
+/// and the Limiter last, so nothing before it can make the recording distort. Fills the microphone part of
+/// `report`. See spec: Microphone, Input Filters.
 void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, ChainReport& report) {
     const float rate = s.rate;
     const float speechK = coefficient(0.3f, rate), limiterRelease = coefficient(0.15f, rate);
@@ -95,29 +97,34 @@ void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, Cha
     const float manual = dbToGain(mic.gainDb);
     const float gainGlide = coefficient(0.01f, rate);
     float limiting = 1.f;
+    const float seconds = static_cast<float>(block.size()) / rate;
+    prepareFilters(s.filters, mic.filters, seconds);
+    // With the Limiter off its ceiling is out of reach, so it lets everything through but stays as late.
+    const float ceiling = mic.filters.limiterOn ? kLimiterCeiling : 1e6f;
+    FilterWork work;
     for (float& x : block) {
-        const auto r = biquadStep(s.rumble, s.rumbleState, x);
-        s.rumbleState = r.next;
         s.micGain = follow(s.micGain, manual, gainGlide);
-        const float y = r.y * s.micGain;
+        const float y = highPassSample(s.filters, mic.filters, x) * s.micGain;
         s.speechLevel = follow(s.speechLevel, y * y, speechK);
-        // A slow release, so the Limiter doesn't pump.
-        const float z = limitSample(s, y * dbToGain(s.autoGainDb), limiterRelease, limiting);
-        report.micPeak = std::max(report.micPeak, std::fabs(z));
+        const float leveled = y * dbToGain(s.autoGainDb);
         // Gate: open at once, stay open 100 ms after the level falls, then close gently.
-        const float level = std::fabs(z);
+        const float level = std::fabs(leveled);
         s.gateLevel = follow(s.gateLevel, level, level > s.gateLevel ? gateAttack : gateRelease);
         const float target = gateGain(gainToDb(s.gateLevel), mic.gateDb);
         s.gateHold = target >= 1.f ? gateHoldSamples : std::max(0.f, s.gateHold - 1.f);
         const float wanted = s.gateHold > 0.f ? 1.f : target;
         s.gateSmooth = follow(s.gateSmooth, wanted, wanted > s.gateSmooth ? gateAttack * 4.f : gateRelease);
-        x = z * s.gateSmooth;
+        const float filtered = filterSample(s.filters, mic.filters, leveled * s.gateSmooth, work);
+        // A slow release, so the Limiter doesn't pump.
+        x = limitSample(s, filtered, ceiling, limiterRelease, limiting);
+        report.micPeak = std::max(report.micPeak, std::fabs(x));
     }
-    const float seconds = static_cast<float>(block.size()) / rate;
     s.autoGainDb = mic.autoLevel ? autoLevelStep(s.autoGainDb, 10.f * std::log10(s.speechLevel + 1e-12f), seconds) : 0.f;
     report.autoGainDb = s.autoGainDb;
     report.limitingDb = -gainToDb(limiting);
     report.gateGain = s.gateSmooth;
+    report.deEssDb = work.deEssDb;
+    report.compressorDb = work.compressorDb;
 }
 
 }  // namespace
@@ -125,6 +132,7 @@ void treatMic(ChainState& s, const MicSettings& mic, std::span<float> block, Cha
 MicSettings clampMic(MicSettings m) {
     m.gainDb = std::isfinite(m.gainDb) ? std::clamp(m.gainDb, kMicGainRange.min, kMicGainRange.max) : 0.f;
     m.gateDb = std::isfinite(m.gateDb) ? std::clamp(m.gateDb, kGateRange.min, kGateRange.max) : kGateRange.fallback;
+    m.filters = clampFilters(m.filters);
     return m;
 }
 
@@ -139,7 +147,7 @@ float autoLevelStep(float currentDb, float levelDb, float seconds) {
 ChainState makeChain(float rate) {
     ChainState s;
     s.rate = rate;
-    s.rumble = highPass(70.f, 0.707f, rate);
+    s.filters = makeFilters(rate);
     const std::size_t look = static_cast<std::size_t>(std::lround(kLimiterLookaheadSeconds * rate)) + 1;
     s.limiterIn.assign(look, 0.f);
     s.limiterNeeded.assign(look, 1.f);
@@ -152,6 +160,10 @@ ChainState makeChain(float rate) {
     s.block.assign(kMaxBlock, 0.f);
     s.shifted.assign(kMaxBlock, 0.f);
     return s;
+}
+
+std::span<const float> treatedInput(const ChainState& s, std::size_t n) {
+    return std::span<const float>(s.block.data(), std::min(n, s.block.size()));
 }
 
 int limiterLatency(const ChainState& s) { return static_cast<int>(s.limiterIn.size()) - 1; }

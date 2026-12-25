@@ -29,6 +29,7 @@ add_library(vc_core STATIC
   src/dsp/biquad.cpp
   src/dsp/chain.cpp
   src/dsp/effects.cpp
+  src/dsp/input.cpp
   src/dsp/fft.cpp
   src/dsp/pitch.cpp
   src/dsp/shifter.cpp
@@ -76,6 +77,7 @@ add_executable(vc_tests
   tests/test_main.cpp
   tests/test_dsp.cpp
   tests/test_effects.cpp
+  tests/test_input.cpp
   tests/test_engine.cpp
   tests/test_files.cpp
   tests/test_meter.cpp

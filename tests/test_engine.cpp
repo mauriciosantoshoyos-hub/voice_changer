@@ -154,9 +154,11 @@ TEST_CASE("engine: a bursty microphone loses nothing from the Recording, and Lis
     c.bypass = true;  // the changed sound is the microphone's, so a gap or a click is easy to see
     c.mic.autoLevel = false;
     c.mic.gateDb = kGateRange.min;
+    c.mic.filters = filtersOff();  // so the Recording is the microphone itself, the Limiter's look-ahead late
     engine.setControl(c);
     engine.setMonitor(true, 1.f);
     const auto mic = test::sine(200.f, 48000.f, 3.f, 0.5f);
+    const std::size_t late = static_cast<std::size_t>(limiterLatency(makeChain(48000.f)));
     const RecordingFiles files = recordingFiles(dir.path, "2026-12-25T000004");
     REQUIRE_FALSE(recorder.start(files, 48000, 24));
     const std::vector<float> heard = renderBursty(engine, mic);
@@ -165,13 +167,14 @@ TEST_CASE("engine: a bursty microphone loses nothing from the Recording, and Lis
     engine.pump();
     recorder.settle();
 
-    // Every microphone sample is in the raw Recording, in order.
+    // Every microphone sample is in the raw Recording, in order, after the Limiter's look-ahead of silence.
     const Result<MonoSound> raw = readWav(files.raw);
     REQUIRE(valueOf(raw));
     const std::vector<float>& got = valueOf(raw)->samples;
     REQUIRE(got.size() == mic.size());
     float worst = 0.f;
-    for (std::size_t i = 0; i < got.size(); ++i) worst = std::max(worst, std::fabs(got[i] - mic[i]));
+    for (std::size_t i = 0; i < late; ++i) worst = std::max(worst, std::fabs(got[i]));
+    for (std::size_t i = late; i < got.size(); ++i) worst = std::max(worst, std::fabs(got[i] - mic[i - late]));
     CHECK(worst < 1e-5f);
 
     // What is heard pauses at most a few times while the Cushion grows, always with a fade, never a jump.

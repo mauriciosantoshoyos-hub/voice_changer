@@ -91,12 +91,16 @@ std::vector<float> tidyVoicing(std::vector<float> hz) {
     return hz;
 }
 
-/// Return the gain the Render runs the Voice Chain with: the clip's own steady level, Auto Level off.
+/// Return the Microphone stage the Render runs with: the clip's own steady level, Auto Level off, and the
+/// Input Filters off but for the high-pass and the Limiter, because the Recording went through them already.
 MicSettings renderMic(float gainDb, float gateDb) {
     MicSettings m;
     m.gainDb = gainDb;
     m.autoLevel = false;
     m.gateDb = gateDb;
+    m.filters = filtersOff();
+    m.filters.highPassOn = true;
+    m.filters.limiterOn = true;
     return clampMic(m);
 }
 

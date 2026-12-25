@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.7
+# Voice Changer: Spec v0.8
 
 ## 1. Goal
 
@@ -43,12 +43,11 @@ One program, `voice-changer`, plus a command-line tool, `voice-changer-render`, 
 
 Every block of microphone sound goes through these steps, in this order:
 
-1. **Rumble filter:** a 70 Hz high-pass.
-2. **Microphone stage** (5.2): Mic Gain, Auto Level, the Limiter and the Gate.
-3. **Shifter** (5.3), which also detects the pitch: YIN on a copy at about 12 kHz, 200 times a second. That feeds Learn My Pitch and the panel's readout.
-4. **Tone:** warmth (low shelf at 200 Hz), presence (bell at 3 kHz), air (high shelf at 6 kHz, so it also works on headsets that stop at 7 kHz).
-5. **Effects** (5.16), for robots and monsters. All off for people.
-6. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
+1. **Microphone stage** (5.2): the high-pass, Mic Gain, Auto Level, the Gate, the Input Filters (5.17) and the Limiter. Its output is what is recorded.
+2. **Shifter** (5.3), which also detects the pitch: YIN on a copy at about 12 kHz, 200 times a second. That feeds Learn My Pitch and the panel's readout.
+3. **Tone:** warmth (low shelf at 200 Hz), presence (bell at 3 kHz), air (high shelf at 6 kHz, so it also works on headsets that stop at 7 kHz).
+4. **Effects** (5.16), for robots and monsters. All off for people.
+5. **Level** (`output_db`), then a **soft limit** that leaves sound under 0.8 alone and never passes 1.0.
 
 Changing Preset glides the shift over about 80 ms; tone and level glide over about 30 ms (see 5.13, Real-time audio).
 
@@ -58,13 +57,15 @@ Changing Preset glides the shift over about 80 ms; tone and level glide over abo
 
 A clean microphone signal matters more than anything after it. The *Microphone* box sits at the top of the controls.
 
-- **Level meter:** the microphone after Mic Gain, Auto Level and the Limiter: what the voice changer hears.
+- **Two meters:** *In*, the microphone as it arrives, before anything in the app; and *Recorded*, after the whole Microphone stage: what is recorded and what the voice changer hears. Their difference shows how much the app adds.
 - **Clip light:** lights for two seconds whenever the microphone itself reaches full scale (0.99), before any of the app's processing. No setting in the app can repair that, so the light's tooltip and a red line under the box say to turn the microphone's own level down in the system's sound settings (for example pavucontrol).
 - **Mic Gain** (`mic_gain_db`, -12 to +30 dB, default 0): added first. Changes glide over 10 ms.
 - **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -24 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +18 dB. The target leaves about 20 dB of room for loud syllables, so the Limiter seldom works. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds.
-- **Limiter:** after both, a peak limiter with a ceiling of -1 dBFS, a 1 ms look-ahead and a 150 ms release, so raising the gain can't make the voice distort. It sees each peak 1 ms early and glides its gain down over that millisecond, so the gain never steps: a sudden step flattens the start of a loud syllable and is heard as a crunch (the first version did this). Everything after it, Compare included, is 1 ms later. "limiting N dB" shows while it works.
+- **Order:** the high-pass (5.17), Mic Gain, Auto Level, the Gate, the rest of the Input Filters, the Limiter.
+- **Limiter** (`limiter_on`, on by default): last, a peak limiter with a ceiling of -1 dBFS, a 1 ms look-ahead and a 150 ms release, so raising the gain can't make the voice distort. It sees each peak 1 ms early and glides its gain down over that millisecond, so the gain never steps: a sudden step flattens the start of a loud syllable and is heard as a crunch (the first version did this). Everything after it, Compare included, is 1 ms later. "limiting N dB" shows while it works.
 - **Gate** (`gate_db`, -90 to -20, default -65; -90 is off): 2 dB down for each dB under the threshold, at most 40 dB down, with a 100 ms hold and a 150 ms release, so quiet word endings survive. It is a microphone setting, not part of a Preset, because it depends on the room. "gate closed" shows while it holds sound back.
-- The Raw Recording is the microphone before all of this, so it can be changed again later.
+- The Raw Recording is the microphone after all of this: what the *Recorded* meter shows (5.6).
+- **Why a recording was faint** (M's question on v0.7): M's USB microphone arrives at about -50 dBFS (peaks near -35). The meter showed it after Mic Gain and Auto Level (up to +18 dB), but the file was saved before them, so the file was 20 to 30 dB quieter than the meter. Now the file is saved after them, and the *In* meter shows the level as it arrives. Turning up the interface's own gain is still cleaner than Mic Gain.
 
 ### 5.3 Shifter
 
@@ -135,8 +136,9 @@ A Preset is a name, a group, a description and these Voice Settings:
 
 ### 5.6 Recording
 
-- **Record** (or Ctrl R) saves the microphone as it was, before any filter, to `YYYY-MM-DDTHHMMSS-raw.wav` in the Recording Folder: mono, at the device's sample rate, in 16-bit, 24-bit (default) or 32-bit float.
-- **Only the raw file:** changed versions come from Render (5.14), with any voice, as often as wanted, and line up with the raw file. (Versions before 0.6 also saved `-changed-<Preset>.wav` while recording; M asked to record only raw. Those files still show as *Live* Tracks.)
+- **Record** (or Ctrl R) saves the microphone after the Microphone stage (Mic Gain, Auto Level, the Gate, the Input Filters and the Limiter), before the voice is changed, to `YYYY-MM-DDTHHMMSS-raw.wav` in the Recording Folder: mono, at the device's sample rate, in 16-bit, 24-bit (default) or 32-bit float.
+- **Only the raw file:** "raw" means the speaker's own voice, not yet changed. (Before v0.8 it was the microphone before any of the app's processing, which came out faint; see 5.2.)
+- **One file:** changed versions come from Render (5.14), with any voice, as often as wanted, and line up with the raw file. (Versions before 0.6 also saved `-changed-<Preset>.wav` while recording; M asked to record only raw. Those files still show as *Live* Tracks.)
 - Headers are kept up to date every second, so a crash leaves playable files.
 - Files are never written over. If the file can't be made, nothing records and the status line says why.
 - **Disk full** or a write error stops the Recording and says so. If the disk is so slow that the 10-second queue fills, the files are finished and the panel says some sound was lost.
@@ -231,6 +233,7 @@ A Render changes a saved Raw Recording afterwards, with any voice. M asked for i
   - Pitch: read every 5 ms over the whole clip, as live, then octave errors folded back towards the clip's median and towards the neighbours on *both* sides; gaps in a voice of up to 10 ms are filled and voiced bits under 15 ms dropped. The Shifter is handed this pitch at the moment its marks are made, instead of guessing it live.
   - Own Pitch: the median of the whole clip, from the first word.
   - Level: one steady gain that brings the clip's speech (the 50 ms stretches within 25 dB of the loud ones) to Auto Level's target, instead of Auto Level moving while it learns.
+  - The Input Filters are off but for the high-pass and the Limiter, because the Raw Recording went through them already.
   - The rest is the live Voice Chain, so a Render sounds like the live voice, only steadier. The result lines up with the raw file sample for sample.
 - **File name:** the raw file's timestamp, `-rendered-` and the voice's name: `2026-12-25T104617-rendered-Older Man.wav`. An edited voice is named with " (edited)". If that file is already there, the Render's own time goes in brackets after the name, `2026-12-25T104617-rendered-Older Man (2026-12-25T160102).wav`, so nothing is overwritten. Saved in the raw file's folder, in the Recording format chosen in Settings.
 - **Settings file:** next to it, the same name with `.json`: `version`, `rendered_at`, `raw_file`, `preset`, `voice` (the Preset fields), `voice_engine`, `own_formant_scale`, `gate_db`, and what the Render worked out: `own_pitch_hz`, `gain_db`. Enough to make it again. Deleting the Render deletes it too.
@@ -274,6 +277,24 @@ Robot and monster sound, after the Tone filters, in this order. Each field is of
 - The panel shows them in a folding *Effects: robot and monster* section under the knobs, open when the voice in use has any.
 - The Voice Difference meter hears them through the voice's traits only. Some Effects, like a strong vocoder or ring, hide the pitch; the meter then compares colour, brightness and clarity only (5.15).
 
+### 5.17 Input Filters
+
+The usual chain for recording a voice, in the Microphone stage, so the Raw Recording is clean and at a good level. M asked for "common voice track filters, like compressor, gain". They are part of the microphone, not of a Preset, and are kept in the settings across launches. They sit in a folding *Filters* section of the Microphone box; each stage has its own switch; double-click puts a slider back.
+
+| Stage | Fields (ui.json `input_filters`) | Default | What it does |
+|---|---|---|---|
+| High-pass | `high_pass_on`, `high_pass_hz` (20 to 300) | on, 80 Hz | removes rumble and breath pops; first, before Mic Gain |
+| EQ | `eq_on`, `eq_low_db` (±12, shelf at 120 Hz), `eq_mid_hz` (300 to 8000), `eq_mid_db` (±12, bell Q 1), `eq_high_db` (±12, shelf at 8 kHz) | on, all 0 dB | tone; at 0 dB the filters are skipped, so a flat EQ changes nothing |
+| De-esser | `de_ess_on`, `de_ess_hz` (3000 to 12000), `de_ess_threshold_db` (-60 to 0) | on, 6500 Hz, -30 dB | a band-pass (Q 1.4) finds the "s" sound; above the threshold, that band alone is turned down at 4:1, at most 12 dB, attack 1 ms, release 60 ms |
+| Compressor | `compressor_on`, `compressor_threshold_db` (-60 to 0), `compressor_ratio` (1 to 20), `compressor_attack_ms` (0.5 to 100), `compressor_release_ms` (20 to 1000), `compressor_makeup_db` (0 to 24) | on, -20 dB, 3:1, 10 ms, 120 ms, +6 dB | a peak compressor with a 6 dB soft knee; its gain change moves at the attack's pace down and the release's back |
+| Output | `filters_output_db` (-24 to 12) | 0 dB | the filtered level, before the Limiter |
+| Limiter | `limiter_on` | on | 5.2 |
+
+- **Readouts:** beside De-esser and Compressor, how many dB each turns down now.
+- **Order:** high-pass, Mic Gain, Auto Level, Gate, EQ, de-esser, compressor, output, Limiter. The Gate comes before the compressor, so the compressor's makeup never raises the room.
+- **Switching** a stage glides: the high-pass crossfades over 10 ms, EQ gains and makeup glide to 0 dB, the de-esser and compressor let go at their release. With every stage off, the sound passes exactly as it came, only the Limiter's look-ahead (1 ms) late.
+- **Level:** with the defaults, speech from a -50 dBFS microphone with 12 dB of Mic Gain records at about -24 dBFS (measured on test speech), 25 dB louder than before v0.8.
+
 ## 6. Settings and saved files
 
 | File | Where | Format |
@@ -286,7 +307,7 @@ Robot and monster sound, after the Tone filters, in this order. Each field is of
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded). Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female`, `male_monster`, `female_monster`, `male_robot`, `female_robot` or `other`), `description`, and the fields in 5.5. Effect fields at 0 are left out of the file. Numbers are stored with two decimals.
 
@@ -299,9 +320,10 @@ The app writes no log files. Problems go to the status line, and the few that ha
 `ctest --test-dir build` runs them all. They need no sound card and no display.
 
 - **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; the Own Pitch is the median of what was heard, unmoved by phrase starts and octave errors, and follows a new voice within half a minute; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
+- **Input Filters:** all off leave the sound exactly as it was, and so does a flat EQ; clamping and not-a-number; the high-pass removes 30 Hz and keeps 1 kHz; each EQ band moves its own part; the compressor turns a tone 24 dB over down to 6 dB over at 4:1, reports it, leaves quiet sound alone, adds makeup, and has a soft knee; attack is fast and release slow; the de-esser turns down a loud 6.5 kHz tone at most 12 dB and leaves a 300 Hz one alone; what is recorded is the Microphone stage's output, under the Limiter's ceiling, and over it with the Limiter off; a -50 dBFS microphone with 12 dB of Mic Gain records above -30 dBFS.
 - **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
 - **Presets:** 20 in each of the six Groups, all valid; people believable (ranges in 5.5) with no Effects, every monster and robot with at least one, every robot with Robot or Vocoder; Groups and Effects survive a round trip, and people's files hold no Effect fields; round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
-- **Recording:** WAV round trip in each format; never overwrite; bad files; the file name; every microphone sample recorded and only the raw file made; finished after the audio stops; a folder that can't be made.
+- **Recording:** WAV round trip in each format; never overwrite; bad files; the file name; every microphone sample recorded, after the Microphone stage, and only the raw file made; finished after the audio stops; a folder that can't be made.
 - **Voice Difference:** the same recording 0, another take under 1, young man against old man 4 to 6, girl against old man over 9; symmetric; rises with each trait; breath lowers clarity, Tremor raises the tremor trait, Formants are measured through a pitch change; no voice gives 0; the score curve.
 - **Presets:** only the old voices have Tremor, and they have Rasp.
 - **Effects:** all off changes nothing; settings clamped; the ring modulator moves a tone to its sum and difference; bit crush keeps only its levels and rate crush holds samples; the vocoder buzzes at the carrier, whatever pitch went in; metal rings on and reverb leaves a tail; drive and growl change the sound but keep its level; Hz values that switch on don't sweep; Robot holds the pitch flat at the Target Pitch.
@@ -321,7 +343,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **0.1.1:** the Guide.
 - **0.1.2:** Playback, and the Guide folding to a strip.
 - **0.1.3:** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
-- **0.7 (this):** Effects and the four monster and robot Groups.
+- **0.7:** Effects and the four monster and robot Groups.
+- **0.8 (this):** the Input Filters, the In and Recorded meters, and the Raw Recording saved after the Microphone stage.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
 
 ## 10. Parked
@@ -355,8 +378,10 @@ None right now.
 - **Listen is muted during playback,** so the user hears the Recording and not themselves.
 - **Grains is the default Voice Engine** and Spectral stays as a choice: Grains keeps the natural shape of each vocal cycle, Spectral is smoother on breathy sound, and the user can compare both on their own voice.
 - **The Gate is a microphone setting**, default -65 dB and gentler than before, because it depends on the room, not the voice; old Presets' `gate_db` is ignored.
+- **The Raw Recording is saved after the Microphone stage** (from v0.8), so what M sees on the meter is what is saved. The untouched microphone isn't kept as a second file, because M asked for one file per recording; the filters can be switched off for that.
+- **The Limiter moved to the end of the Microphone stage**, after the compressor's makeup, so nothing in the stage can make the recording distort.
+- **Input Filters' defaults are on**, gently (3:1 from -20 dB, de-essing from -30 dB), because M's recordings are speech.
 - **Auto Level is on by default**, with a Limiter after it, so a quiet microphone is usable at once and a loud one can't distort.
-- **The Raw Recording is the microphone before Mic Gain**, so it can be changed again later at any level.
 - **Female Presets got a slightly smaller Formant shift** (and the typical woman's Formant Scale is 1.14), and male ones stop at 0.90, for more natural results from a male voice.
 - **The delay is 45 ms** (from 32 ms) so grains of voices down to 70 Hz fit.
 - **Recordings are read whole into memory** for playback: simple and safe on the audio thread; fine for clips of a few minutes.
@@ -399,14 +424,17 @@ None right now.
 - **Limiter:** the step that keeps the microphone's peaks under -1 dBFS (5.2).
 - **Listen:** playing the Changed Voice on the output while speaking.
 - **Mic Gain:** the user's own gain for the microphone (5.2).
-- **Microphone stage:** Mic Gain, Auto Level, the Limiter and the Gate (5.2).
+- **Microphone stage:** the high-pass, Mic Gain, Auto Level, the Gate, the Input Filters and the Limiter (5.2).
+- **Input Filters:** the high-pass, EQ, de-esser, compressor, output level and Limiter on the microphone (5.17).
+- **Compressor:** the Input Filter that turns loud peaks down, so the level stays even (5.17).
+- **De-esser:** the Input Filter that turns down only loud "s" sounds (5.17).
 - **Own Formant Scale:** the speaker's Formant Scale, from the Voice Type.
 - **Own Pitch:** how high the speaker usually speaks, in Hz.
 - **Own Voice:** the Own Pitch and the Own Formant Scale together.
 - **Pitch:** how high a voice is, in Hz.
 - **Pitch Ratio:** how far the Shifter moves the pitch: Target Pitch ÷ Own Pitch.
 - **Preset:** a named Target Voice with a description and a group.
-- **Raw Recording:** the WAV file of the microphone as it was.
+- **Raw Recording:** the WAV file of the speaker's own voice before it is changed: the microphone after the Microphone stage.
 - **Recordings box:** the part of the panel that lists Recordings and plays them back (5.7).
 - **Recording:** a Raw Recording made by Record; changed versions are Renders of it.
 - **Render:** a Changed Track made afterwards from a Raw Recording, with the whole clip's pitch and level known first (5.14).

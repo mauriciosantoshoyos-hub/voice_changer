@@ -59,6 +59,8 @@ EngineMeters Engine::meters() const {
     m.clips = clips_.load();
     m.autoGainDb = autoGain_.load();
     m.limitingDb = limiting_.load();
+    m.deEssDb = deEss_.load();
+    m.compressorDb = compressor_.load();
     m.heardPitchHz = heard_.load();
     m.ownPitchHz = own_.load();
     m.gateGain = gate_.load();
@@ -87,13 +89,15 @@ void Engine::processBlock(std::span<const float> in, std::span<float> out) {
         return;
     }
     const ChainReport r = runChain(*chain_, control_, in, out);
-    recorder_.capture(in);
+    recorder_.capture(treatedInput(*chain_, in.size()));  // the microphone after its filters (spec: Recording)
     inputPeak_ = decayed(inputPeak_.load(std::memory_order_relaxed), r.inputPeak);
     outputPeak_ = decayed(outputPeak_.load(std::memory_order_relaxed), r.outputPeak);
     micPeak_ = decayed(micPeak_.load(std::memory_order_relaxed), r.micPeak);
     if (r.clipped) clips_.fetch_add(1, std::memory_order_relaxed);
     autoGain_ = r.autoGainDb;
     limiting_ = r.limitingDb;
+    deEss_ = r.deEssDb;
+    compressor_ = r.compressorDb;
     heard_ = r.heardPitchHz;
     own_ = r.ownPitchHz;
     gate_ = r.gateGain;

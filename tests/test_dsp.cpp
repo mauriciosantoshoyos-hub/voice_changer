@@ -374,7 +374,8 @@ TEST_CASE("mic: the Limiter glides its gain down before a loud syllable, instead
     c.learn = false;
     c.mic.autoLevel = false;
     c.mic.gateDb = kGateRange.min;
-    // A high tone, so the rumble filter hardly shifts its phase and out / in is the gain.
+    c.mic.filters = filtersOff();  // the Limiter alone, so out / in is its gain
+    c.mic.filters.limiterOn = true;
     const auto soft = test::sine(2000.f, rate, 0.2f, 0.1f);
     const auto loud = test::sine(2000.f, rate, 0.2f, 3.f);  // about 10 dB over the ceiling
     std::vector<float> in(soft);

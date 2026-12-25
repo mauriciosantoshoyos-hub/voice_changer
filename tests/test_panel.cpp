@@ -87,7 +87,16 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
         state.presets = loadPresets(VC_SOURCE_PRESET_DIR, {});
         state.prefs.showGuide = !state.prefs.showGuide;
+        state.prefs.showFilters = !state.prefs.showFilters;  // the Input Filters folded and unfolded
     }
+    // A robot: the Effects section unfolds and draws.
+    const Preset* robot = findPreset(state.presets, "Classic Robot");
+    REQUIRE(robot);
+    const UiPrefs before = state.prefs;
+    state.prefs = withPreset(state.prefs, *robot);
+    for (int i = 0; i < 2; ++i) h.frame(state, host, makeTheme(true));
+    CHECK(state.prefs.voice == robot->voice);
+    state.prefs = before;
     // A narrow window: the Guide takes the controls' place.
     ImGui::GetIO().DisplaySize = ImVec2(700, 600);
     state.prefs.showGuide = true;
@@ -146,6 +155,7 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
                              "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
                              "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with", "Tremor:", "Rasp:", "Delete selected", "Select all", "Difference from",
+                             "Recorded:", "High-pass:", "EQ:", "De-esser:", "Compressor:", "Threshold", "Ratio", "Attack", "Release", "Makeup",
                              "Robot:", "Vocoder:", "Ring Hz", "Metal Hz", "Bits", "Crush:", "Growl", "Drive:", "Reverb:", "monsters", "robots"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);

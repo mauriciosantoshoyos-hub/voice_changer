@@ -32,18 +32,32 @@ std::vector<GuideSection> guideSections() {
           "the app's Gain can't make up for a very quiet input without bringing up its hiss too."}},
         {"Microphone",
          {"Everything else depends on a clean microphone signal, so start here.",
-          "- Level: what the voice changer hears, after Gain and Auto level. Speak so it moves well into the bar and "
-          "stays out of the red.",
+          "- In: the microphone as it arrives. If it hardly moves, turn up the gain on your microphone or sound "
+          "interface first: that adds less hiss than Gain here.",
+          "- Recorded: what is recorded and what the voice changer hears, after Gain, Auto level, the Gate and the "
+          "Filters. Speak so it moves well into the bar and stays out of the red.",
           "- Clip: lights up when the microphone itself is too loud, before the app gets the sound. Nothing in the app "
           "can undo that: turn the microphone's own level down in your system's sound settings, for example in "
           "pavucontrol under Input Devices, until Clip stays dark.",
           "- Gain: makes the microphone louder or quieter. Raise it if Level hardly moves.",
           "- Auto level: brings your speech to an even level by itself. It rises slowly when you are quiet and falls "
           "quickly when you are loud, and it never turns up silence. The number beside it shows what it adds now.",
-          "- A Limiter after them keeps loud sounds from distorting; \"limiting\" shows while it works.",
+          "- A Limiter at the end keeps loud sounds from distorting; \"limiting\" shows while it works.",
           "- Gate: turns down sound quieter than its setting, such as a fan or the room. If the ends of quiet words "
           "get cut off, move it left; all the way left turns it off. \"gate closed\" shows while it holds sound back.",
           "- Headsets with their own noise cancelling already silence the room; then the Gate can stay low or off."}},
+        {"Microphone filters",
+         {"Unfold Filters in the Microphone box for the usual voice-recording chain. Each stage has its own switch, "
+          "and the settings are kept for next time. The defaults suit most voices.",
+          "- High-pass: removes rumble and breath pops below its frequency, 80 Hz at first.",
+          "- EQ: Low adds body, Mid clears boxiness or adds clarity at its frequency, High adds air. All at 0 dB "
+          "changes nothing.",
+          "- De-esser: turns down harsh \"s\" sounds above its level, and only them.",
+          "- Compressor: evens out loud and quiet words. Threshold is where it starts, Ratio how hard it works, "
+          "Attack and Release how fast it moves, and Makeup adds the level back. The number beside it shows how "
+          "much it turns down now.",
+          "- Output Level, then the Limiter, which keeps every peak under -1 dB.",
+          "Double-click any slider to put it back."}},
         {"Your voice",
          {"The app changes your voice relative to how you already sound, so it needs to know a little about you.",
           "- Lower or Higher: your kind of voice. It tells the app how big your throat and mouth are.",
@@ -109,8 +123,9 @@ std::vector<GuideSection> guideSections() {
           "- If you give your preset the name of a built-in voice, yours is shown instead. Delete yours to get "
           "the built-in one back."}},
         {"Recording",
-         {"Record saves your microphone exactly as it was, with no changes, in your Recording folder. Its name "
-          "starts with the date and time, like 2026-12-25T140312-raw.wav.",
+         {"Record saves your own voice, before the voice is changed, in your Recording folder: the microphone after "
+          "Gain, Auto level, the Gate and the Filters, just as the Recorded meter shows. Its name starts with the "
+          "date and time, like 2026-12-25T140312-raw.wav.",
           "- To get the changed voice, choose the recording under Recordings and press Render with: any voice, as "
           "often as you like. Renders line up with the raw file sample for sample, so you can put them side by "
           "side in an editor such as Ardour.",

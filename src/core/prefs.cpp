@@ -108,14 +108,22 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.mic.gainDb = readFloat(j, "mic_gain_db", d.mic.gainDb);
     p.mic.autoLevel = readBool(j, "auto_level", d.mic.autoLevel);
     p.mic.gateDb = readFloat(j, "gate_db", d.mic.gateDb);
+    if (const auto it = j.find("input_filters"); it != j.end() && it->is_object()) {
+        for (const FilterNumber& n : kFilterNumbers) p.mic.filters.*n.member = readFloat(*it, n.key, d.mic.filters.*n.member);
+        for (const FilterSwitch& s : kFilterSwitches) p.mic.filters.*s.member = readBool(*it, s.key, d.mic.filters.*s.member);
+    }
     p.engine = readText(j, "voice_engine") == "spectral" ? VoiceEngine::Spectral : VoiceEngine::Grains;
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
     p.showGuide = readBool(j, "show_guide", d.showGuide);
+    p.showFilters = readBool(j, "show_filters", d.showFilters);
     return sanitizePrefs(std::move(p));
 }
 
 std::string dumpUiPrefs(const UiPrefs& prefs) {
     const UiPrefs p = sanitizePrefs(prefs);
+    json filters = json::object();
+    for (const FilterNumber& n : kFilterNumbers) filters[n.key] = p.mic.filters.*n.member;
+    for (const FilterSwitch& s : kFilterSwitches) filters[s.key] = p.mic.filters.*s.member;
     const json j = {{"version", 1},
                     {"font_size", p.fontSize},
                     {"theme", p.dark ? "dark" : "light"},
@@ -138,9 +146,11 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"mic_gain_db", p.mic.gainDb},
                     {"auto_level", p.mic.autoLevel},
                     {"gate_db", p.mic.gateDb},
+                    {"input_filters", filters},
                     {"voice_engine", p.engine == VoiceEngine::Spectral ? "spectral" : "grains"},
                     {"seen_headphone_hint", p.seenHeadphoneHint},
-                    {"show_guide", p.showGuide}};
+                    {"show_guide", p.showGuide},
+                    {"show_filters", p.showFilters}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 

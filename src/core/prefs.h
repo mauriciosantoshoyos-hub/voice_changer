@@ -38,6 +38,7 @@ struct UiPrefs {
     VoiceEngine engine = VoiceEngine::Grains;
     bool seenHeadphoneHint = false;
     bool showGuide = true;        // the Guide beside the controls; shown at first
+    bool showFilters = false;     // the Input Filters unfolded in the Microphone box
 
     bool operator==(const UiPrefs&) const = default;
 };

@@ -238,6 +238,84 @@ void drawDevices(PanelState& state, const HostInfo& host, const Style& s) {
     ui::endCard();
 }
 
+/// One labelled slider in the Filters, flowing onto the next line when the row is full. Double-click resets it.
+void filterSlider(const Style& s, const char* label, const char* id, float& value, FilterRange range, float fallback,
+                  const char* text, bool log, const char* help) {
+    ui::flow(ImGui::CalcTextSize(label).x + 8.5f * s.px);
+    ImGui::BeginGroup();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(7.f * s.px);
+    ImGui::SliderFloat(id, &value, range.min, range.max, text, log ? ImGuiSliderFlags_Logarithmic : 0);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) value = fallback;
+    ImGui::EndGroup();
+    ui::hint(help);
+}
+
+/// One stage's switch and name, starting a new line. Returns whether the stage is on.
+bool filterStage(const Style& s, const char* id, const char* name, bool& on, const char* help) {
+    ImGui::AlignTextToFramePadding();
+    if (ui::toggle(s, id, on)) on = !on;
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (on) ImGui::TextUnformatted(name);
+    else ImGui::TextDisabled("%s", name);
+    ui::hint(help);
+    return on;
+}
+
+/// The Input Filters, in a folding section of the Microphone box. See spec: Input Filters.
+/// @param open Whether the section is unfolded; kept in the settings, so it stays as the user left it.
+void drawFilters(FilterSettings& f, bool& open, const HostInfo& host, const Style& s) {
+    ImGui::SetNextItemOpen(open, ImGuiCond_Always);
+    open = ImGui::CollapsingHeader("Filters: high-pass, EQ, de-esser, compressor, limiter");
+    if (!open) return;
+    const FilterSettings d;
+    filterStage(s, "hp", "High-pass", f.highPassOn, "Removes rumble, handling noise and breath pops below its frequency.");
+    filterSlider(s, "Below", "##hphz", f.highPassHz, kHighPassRange, d.highPassHz, "%.0f Hz", true,
+                 "Sound below this is removed. 80 Hz suits most voices; up to 120 Hz for a thin, close microphone.");
+    filterStage(s, "eq", "EQ", f.eqOn, "Shapes the tone of the recording: body, clarity and air. All at 0 dB changes nothing.");
+    filterSlider(s, "Low", "##eqlow", f.lowDb, kEqRange, d.lowDb, "%+.1f dB", false, "Body: a shelf below 120 Hz.");
+    filterSlider(s, "Mid", "##eqmid", f.midDb, kEqRange, d.midDb, "%+.1f dB", false,
+                 "A bell at the frequency beside it: down to clear boxiness, up for clarity.");
+    filterSlider(s, "at", "##eqmidhz", f.midHz, kMidHzRange, d.midHz, "%.0f Hz", true, "Where the Mid bell sits.");
+    filterSlider(s, "High", "##eqhigh", f.highDb, kEqRange, d.highDb, "%+.1f dB", false, "Air: a shelf above 8 kHz.");
+    filterStage(s, "deess", "De-esser", f.deEssOn, "Turns down loud \"s\" and \"sh\" sounds, and only them.");
+    if (f.deEssOn && host.meters.deEssDb > 0.5f) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("-%.0f dB", static_cast<double>(host.meters.deEssDb));
+    }
+    filterSlider(s, "Above", "##deess", f.deEssThresholdDb, kDeEssThresholdRange, d.deEssThresholdDb, "%.0f dB", false,
+                 "\"S\" sounds louder than this are turned down, at most 12 dB. Lower catches more.");
+    filterSlider(s, "at", "##deesshz", f.deEssHz, kDeEssHzRange, d.deEssHz, "%.0f Hz", true,
+                 "Where the \"s\" sounds are: about 5 to 8 kHz.");
+    filterStage(s, "comp", "Compressor", f.compressorOn,
+                "Evens out loud and quiet words, so the recording keeps a steady level.");
+    if (f.compressorOn) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("-%.0f dB", static_cast<double>(host.meters.compressorDb));
+        ui::hint("How much the compressor is turning down now.");
+    }
+    filterSlider(s, "Threshold", "##thr", f.thresholdDb, kThresholdRange, d.thresholdDb, "%.0f dB", false,
+                 "Peaks louder than this are turned down.");
+    filterSlider(s, "Ratio", "##ratio", f.ratio, kRatioRange, d.ratio, "%.1f:1", true,
+                 "How much: at 3:1, 3 dB over the threshold comes out 1 dB over. 2 to 4 sounds natural.");
+    filterSlider(s, "Attack", "##attack", f.attackMs, kAttackRange, d.attackMs, "%.1f ms", true,
+                 "How fast it turns down. Slower keeps the start of each word crisp.");
+    filterSlider(s, "Release", "##release", f.releaseMs, kReleaseRange, d.releaseMs, "%.0f ms", true,
+                 "How fast it lets go. Too fast pumps; too slow leaves quiet words quiet.");
+    filterSlider(s, "Makeup", "##makeup", f.makeupDb, kMakeupRange, d.makeupDb, "%+.0f dB", false,
+                 "Adds back the level the compressor took.");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Output");
+    ui::hint("The level of the filtered microphone, before the Limiter.");
+    filterSlider(s, "Level", "##fout", f.outputDb, kFilterOutputRange, d.outputDb, "%+.0f dB", false,
+                 "Raises or lowers the recording after the filters.");
+    filterStage(s, "lim", "Limiter", f.limiterOn,
+                "Keeps every peak under -1 dB, so nothing before it can make the recording distort. Best left on.");
+}
+
 void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
     ui::beginCard(s, "mic", "Microphone", CardKind::Level, 0.f);
     MicSettings& m = state.prefs.mic;
@@ -248,8 +326,12 @@ void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
     }
     const bool clipping = now < state.clipLitUntil;
     const float meterW = std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 15.f * s.px);
-    ui::meter(s, "Level", host.meters.micPeak, meterW);
-    ui::hint("The microphone after Gain and Auto Level: what the voice changer hears. Speak so it stays out of the red.");
+    ui::meter(s, "In", host.meters.inputPeak, meterW);
+    ui::hint("The microphone as it arrives, before anything in the app. If this is low, turn up the gain on your "
+             "microphone or sound interface: that is cleaner than Gain here.");
+    ui::meter(s, "Recorded", host.meters.micPeak, meterW);
+    ui::hint("The microphone after Gain, Auto level, the Gate and the Filters: what is recorded and what the voice "
+             "changer hears. Speak so it stays out of the red.");
     ImGui::SameLine();
     ui::litButton("Clip", clipping, s.theme.record, s.theme.onRecord);
     ui::hint("Lights up when the microphone itself is too loud. Mic Gain can't undo that: turn the microphone's "
@@ -298,6 +380,7 @@ void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
     ImGui::EndGroup();
     ui::hint("Turns down sound quieter than this, such as a fan or the room. Too high cuts off quiet words; "
              "all the way left turns it off. Double-click: back to -65 dB.");
+    drawFilters(m.filters, state.prefs.showFilters, host, s);
     if (clipping) {
         ImGui::PushStyleColor(ImGuiCol_Text, s.theme.record);
         ImGui::TextWrapped("The microphone itself is clipping. Turn its level down in your system's sound settings.");

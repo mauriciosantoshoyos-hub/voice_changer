@@ -2,6 +2,7 @@
 #pragma once
 
 #include "dsp/biquad.h"
+#include "dsp/input.h"
 #include "dsp/pitch.h"
 #include "dsp/shifter.h"
 #include "dsp/spectral.h"
@@ -17,6 +18,7 @@ struct MicSettings {
     float gainDb = 0.f;     // Mic Gain: added to the microphone's level
     bool autoLevel = true;  // Auto Level: bring speech to an even level by itself
     float gateDb = -65.f;   // Gate threshold; kGateRange.min turns the Gate off
+    FilterSettings filters; // the Input Filters: high-pass, EQ, de-esser, compressor, level, Limiter
 
     bool operator==(const MicSettings&) const = default;
 };
@@ -64,9 +66,11 @@ struct ChainControl {
 struct ChainReport {
     float inputPeak = 0.f;     // the microphone as it came, 0..1
     bool clipped = false;      // the microphone itself reached full scale: only its own level can fix that
-    float micPeak = 0.f;       // after Mic Gain, Auto Level and the Limiter
+    float micPeak = 0.f;       // after the whole Microphone stage: what is recorded
     float autoGainDb = 0.f;    // what Auto Level adds now
     float limitingDb = 0.f;    // how much the Limiter turns down now; 0 when it rests
+    float deEssDb = 0.f;       // how much the de-esser turned down at most in the block
+    float compressorDb = 0.f;  // how much the compressor turned down at most in the block
     float outputPeak = 0.f;
     float heardPitchHz = 0.f;  // the speaker's pitch right now; 0 when not voiced
     float ownPitchHz = 0.f;    // the Own Pitch in use
@@ -77,8 +81,7 @@ struct ChainReport {
 /// because the audio thread may not allocate (coding-style: audio exception).
 struct ChainState {
     float rate = 48000.f;
-    BiquadCoeffs rumble;
-    BiquadState rumbleState;
+    FilterState filters;       // the Input Filters, the high-pass first
     float autoGainDb = 0.f, speechLevel = 0.f;
     // The Limiter: the microphone sound, the gain each sample needs, and the gain after the release,
     // over the look-ahead. Rings of the same length.
@@ -123,14 +126,19 @@ float autoLevelStep(float currentDb, float levelDb, float seconds);
 
 /// @brief Run one block of microphone sound through the Voice Chain.
 ///
-/// In order: rumble filter, Mic Gain and Auto Level, Limiter, Gate, Shifter (with pitch detection),
-/// tone (warmth, presence, air), output level and a soft limit. See spec: Voice Chain.
+/// In order: high-pass, Mic Gain and Auto Level, Gate, EQ, de-esser, compressor, level, Limiter (the
+/// Microphone stage), then the Shifter (with pitch detection), tone (warmth, presence, air), Effects,
+/// output level and a soft limit. See spec: Voice Chain.
 /// @param s       The chain's state, changed in place.
 /// @param control What to do.
 /// @param in      Mono microphone samples, at most kMaxBlock of them.
 /// @param out     Room for as many samples; may be the same buffer as `in`.
 /// @return What happened, for the panel.
 ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const float> in, std::span<float> out);
+
+/// @brief Return the microphone sound of the last runChain() call after the Microphone stage: what is recorded.
+/// @param n How many samples that call took.
+std::span<const float> treatedInput(const ChainState& s, std::size_t n);
 
 /// The most samples one runChain() call takes.
 inline constexpr int kMaxBlock = 4096;
