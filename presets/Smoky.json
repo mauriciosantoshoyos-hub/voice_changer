@@ -9,7 +9,7 @@
   "tremor": 0.0,
   "rasp": 0.25,
   "warmth_db": 1.5,
-  "presence_db": -1.0,
+  "presence_db": 0.0,
   "air_db": -1.0,
   "output_db": 0.0
 }

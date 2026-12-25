@@ -3,7 +3,7 @@
   "name": "Newsreader",
   "group": "female",
   "description": "Clear, steady and precise.",
-  "pitch_hz": 190.0,
+  "pitch_hz": 182.0,
   "formant_scale": 1.2,
   "breath": 0.21,
   "tremor": 0.0,

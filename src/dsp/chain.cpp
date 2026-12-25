@@ -184,6 +184,12 @@ ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const
         s.block[i] = in[i];
     }
     report.clipped = report.inputPeak >= kClipLevel;
+    if (!s.autoValid) {
+        // Auto Level rises only 3 dB a second, so starting from 0 dB a short Recording of a faint microphone
+        // stayed faint (M's 5 s one peaked at -24 dB). It starts where it was last time instead.
+        s.autoGainDb = std::isfinite(control.autoLevelStartDb) ? std::clamp(control.autoLevelStartDb, kAutoLevelMinDb, kAutoLevelMaxDb) : 0.f;
+        s.autoValid = true;
+    }
     const std::span<float> block(s.block.data(), n);
     treatMic(s, clampMic(control.mic), block, report);
 

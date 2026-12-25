@@ -3,7 +3,7 @@
   "name": "Gynoid",
   "group": "female_robot",
   "description": "A woman-shaped machine with a metal edge.",
-  "pitch_hz": 180.0,
+  "pitch_hz": 166.0,
   "formant_scale": 1.25,
   "breath": 0.0,
   "tremor": 0.0,

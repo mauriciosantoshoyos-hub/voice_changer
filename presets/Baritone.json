@@ -7,9 +7,9 @@
   "formant_scale": 0.93,
   "breath": 0.03,
   "tremor": 0.0,
-  "rasp": 0.0,
-  "warmth_db": 2.0,
-  "presence_db": 0.0,
-  "air_db": -1.5,
+  "rasp": 0.1,
+  "warmth_db": 1.0,
+  "presence_db": -2.0,
+  "air_db": -2.5,
   "output_db": 0.0
 }

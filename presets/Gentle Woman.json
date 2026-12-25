@@ -4,7 +4,7 @@
   "group": "female",
   "description": "Quiet and soothing.",
   "pitch_hz": 195.0,
-  "formant_scale": 1.24,
+  "formant_scale": 1.26,
   "breath": 0.28,
   "tremor": 0.0,
   "rasp": 0.0,

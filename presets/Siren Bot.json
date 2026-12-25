@@ -3,7 +3,7 @@
   "name": "Siren Bot",
   "group": "female_robot",
   "description": "A machine singing in a vast hall.",
-  "pitch_hz": 250.0,
+  "pitch_hz": 270.0,
   "formant_scale": 1.2,
   "breath": 0.0,
   "tremor": 0.0,

@@ -3,7 +3,7 @@
   "name": "Vampire Lord",
   "group": "male_monster",
   "description": "Cold, slow and seductive, in a stone hall.",
-  "pitch_hz": 90.0,
+  "pitch_hz": 83.0,
   "formant_scale": 0.88,
   "breath": 0.3,
   "tremor": 0.2,

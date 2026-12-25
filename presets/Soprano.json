@@ -4,7 +4,7 @@
   "group": "female",
   "description": "A high, light female voice.",
   "pitch_hz": 245.0,
-  "formant_scale": 1.24,
+  "formant_scale": 1.22,
   "breath": 0.0,
   "tremor": 0.0,
   "rasp": 0.0,

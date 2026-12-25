@@ -72,6 +72,7 @@ UiPrefs sanitizePrefs(UiPrefs p) {
     p.monitorDb = std::isfinite(p.monitorDb) ? std::clamp(p.monitorDb, -40.f, 6.f) : 0.f;
     p.playbackDb = std::isfinite(p.playbackDb) ? std::clamp(p.playbackDb, -40.f, 12.f) : 0.f;
     p.recordingBits = nearestBits(p.recordingBits);
+    p.autoLevelDb = std::isfinite(p.autoLevelDb) ? std::clamp(p.autoLevelDb, kAutoLevelMinDb, kAutoLevelMaxDb) : 0.f;
     p.voice = clampVoice(p.voice);
     p.mic = clampMic(p.mic);
     return p;
@@ -119,6 +120,7 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.seenHeadphoneHint = readBool(j, "seen_headphone_hint", d.seenHeadphoneHint);
     p.showGuide = readBool(j, "show_guide", d.showGuide);
     p.showFilters = readBool(j, "show_filters", d.showFilters);
+    p.autoLevelDb = readFloat(j, "auto_level_db", d.autoLevelDb);
     if (const auto it = j.find("picked_voices"); it != j.end() && it->is_array())
         for (const json& name : *it)
             if (name.is_string()) p.pickedVoices.insert(name.get<std::string>());
@@ -157,6 +159,7 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"seen_headphone_hint", p.seenHeadphoneHint},
                     {"show_guide", p.showGuide},
                     {"show_filters", p.showFilters},
+                    {"auto_level_db", p.autoLevelDb},
                     {"picked_voices", p.pickedVoices}};
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }

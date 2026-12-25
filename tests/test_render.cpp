@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/files.h"
+#include "presets/preset.h"
 #include "doctest.h"
 #include "signals.h"
 #include "tape/render.h"
@@ -173,4 +174,39 @@ TEST_CASE("render: a batch leaves two cores free, uses at least one and at most 
     CHECK(renderWorkers(2) == 1);
     CHECK(renderWorkers(4) == 2);
     CHECK(renderWorkers(16) == 4);
+}
+
+TEST_CASE("render: every Factory Preset keeps the length, never clips and never chops a faint voice") {
+    // A faint speaker, as M's microphone gives: about -45 dBFS. Every Preset must come out whole, the same
+    // length, under full scale, and without the voice breaking into bursts (the first bit crush did).
+    std::vector<float> raw = test::speech(test::Speaker{111.f, 3.f, 1.f, -35.f, 0.f, 6}, kRate);
+    const float k = 0.0056f / test::rms(raw);
+    for (float& x : raw) x *= k;
+    std::vector<float> lead(static_cast<std::size_t>(0.5f * kRate), 0.f);  // a pause first, as in a real take
+    raw.insert(raw.begin(), lead.begin(), lead.end());
+    const MonoSound sound{static_cast<int>(kRate), raw};
+    const PresetList list = loadPresets(VC_SOURCE_PRESET_DIR, {});
+    REQUIRE(list.presets.size() == 120);
+    const std::size_t frame = static_cast<std::size_t>(0.005f * kRate);
+    for (const Preset& p : list.presets) {
+        CAPTURE(p.name);
+        RenderSettings settings;
+        settings.preset = p.name;
+        settings.voice = p.voice;
+        const auto made = renderSound(sound, settings, [](float) { return true; });
+        REQUIRE(valueOf(made));
+        const std::vector<float>& out = valueOf(made)->first.samples;
+        CHECK(out.size() == raw.size());
+        float peak = 0.f;
+        for (const float x : out) peak = std::max(peak, std::fabs(x));
+        CHECK(peak < 0.98f);
+        // Chops: a 5 ms frame more than 30 dB under both of its neighbours 10 ms away, during the speech.
+        int chops = 0;
+        const auto level = [&](std::size_t at) { return test::rms(std::span<const float>(out).subspan(at, frame)) + 1e-9f; };
+        for (std::size_t at = lead.size() + 4 * frame; at + 6 * frame < out.size() - static_cast<std::size_t>(0.3f * kRate); at += frame) {
+            const float here = level(at), before = level(at - 2 * frame), after = level(at + 2 * frame);
+            chops += here < 0.03f * before && here < 0.03f * after;
+        }
+        CHECK(chops == 0);
+    }
 }

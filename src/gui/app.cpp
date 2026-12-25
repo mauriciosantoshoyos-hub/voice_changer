@@ -949,10 +949,15 @@ void drawTransport(PanelState& state, const HostInfo& host, const Style& s, cons
     ImGui::EndDisabled();
     ui::hint("Delete the chosen file. It asks first. The other files of the recording stay.");
     ImGui::SameLine();
-    ImGui::BeginDisabled(!row || host.exporting || host.rendering);
+    const bool hasRenders = row && std::any_of(state.tracks.begin(), state.tracks.end(), [&](const TrackRow& r) {
+        return r.track.timestamp == row->track.timestamp && r.track.kind != TrackKind::Raw;
+    });
+    ImGui::BeginDisabled(!hasRenders || host.exporting || host.rendering);
     if (ui::button(s, host.exporting ? "Exporting\u2026" : "Export for tuning") && row) state.requests.exportRecording = row->track.timestamp;
     ImGui::EndDisabled();
-    ui::hint("Pack this recording's raw file, every Render and their settings into .zip files in the Recording folder, "
+    if (row && !hasRenders)
+        ui::hint("This recording has no Renders yet. Pick voices in the list, press Render N picked, then export.");
+    else ui::hint("Pack this recording's raw file, every Render and their settings into .zip files in the Recording folder, "
              "each under 30 MB, to send for tuning the voices. The sound is saved at half its rate to keep them small.");
     ImGui::SameLine();
     drawRender(state, host, s);
@@ -1261,6 +1266,7 @@ ChainControl chainControlOf(const PanelState& state) {
     ChainControl c;
     c.voice = state.prefs.voice;
     c.mic = state.prefs.mic;
+    c.autoLevelStartDb = state.prefs.autoLevelDb;
     c.engine = state.prefs.engine;
     c.own = ownVoiceOf(state.prefs);
     c.learn = state.prefs.learnPitch;

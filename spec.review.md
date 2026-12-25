@@ -74,3 +74,9 @@
 - **Changed:** waveforms (small per file, large for the chosen one, click or drag to seek), a new Recordings layout (one block per Recording, rows with Group-colored tags), the Input Filters as a wrapping grid of blocks, Render several voices (picking in the list, worker threads at nice 10 leaving two cores free, Cancel), Export for tuning (.zip parts under 28 MB, half-rate 16-bit WAVs, a manifest).
 - **Why:** M asked for waveforms and a clearer Recordings section, the filters as a grid that stays horizontal per filter, and rendering with many voices to send samples for tuning.
 - **Decided:** waveforms scaled to each file's own peak; a batch uses each Preset as saved; no FLAC dependency, split into parts instead.
+
+## v0.10 → v0.11 (2026-12-25)
+
+- **Checked M's full export** (the 5 s recording of 14:39:45 and all 120 Renders): every Render has the raw file's length and no clipped samples; the raw file went through the Input Filters (no rumble, the Gate quietening the pauses) but peaks at -24 dBFS, because Auto Level climbs 3 dB a second from 0 dB; seven robots with bit crush broke quiet speech into bursts.
+- **Changed:** bit crush steps set against the recent peak, with none at zero; Auto Level remembered (`auto_level_db`); Export refuses a Recording with no Renders; 51 Presets retuned on all three recordings, within each Group; a test renders every Factory Preset on a faint voice and checks length, clipping and chops.
+- **Decided:** people's Presets, like monsters and robots, are held apart within their Group only.

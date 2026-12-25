@@ -4,7 +4,7 @@
   "group": "male_robot",
   "description": "A small plastic robot with a cheap speaker.",
   "pitch_hz": 160.0,
-  "formant_scale": 1.15,
+  "formant_scale": 1.18,
   "breath": 0.0,
   "tremor": 0.0,
   "rasp": 0.0,

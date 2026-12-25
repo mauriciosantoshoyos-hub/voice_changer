@@ -58,6 +58,7 @@ struct ChainControl {
     int learnReset = 0;     // a change starts learning again from own.pitchHz
     bool bypass = false;    // Compare: the microphone after its gain, unchanged
     float knownPitchHz = -1.f;  // a Render's pitch for the Shifter's marks; -1 to detect live (see ShiftControl)
+    float autoLevelStartDb = 0.f;  // where Auto Level starts: what it had reached last time, so it needn't climb again
 
     bool operator==(const ChainControl&) const = default;
 };
@@ -83,6 +84,7 @@ struct ChainState {
     float rate = 48000.f;
     FilterState filters;       // the Input Filters, the high-pass first
     float autoGainDb = 0.f, speechLevel = 0.f;
+    bool autoValid = false;    // Auto Level has taken its starting value
     // The Limiter: the microphone sound, the gain each sample needs, and the gain after the release,
     // over the look-ahead. Rings of the same length.
     std::vector<float> limiterIn, limiterNeeded, limiterReleased;

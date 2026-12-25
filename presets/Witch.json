@@ -10,7 +10,7 @@
   "rasp": 0.6,
   "warmth_db": -1.0,
   "presence_db": 5.0,
-  "air_db": 0.0,
+  "air_db": 4.0,
   "output_db": 0.0,
   "drive": 0.1
 }

@@ -220,6 +220,10 @@ void handleExport(PanelState& panel, std::future<Result<std::vector<std::filesys
         std::vector<Track> tracks;
         for (const TrackRow& r : panel.tracks)
             if (r.track.timestamp == panel.requests.exportRecording) tracks.push_back(r.track);
+        if (std::none_of(tracks.begin(), tracks.end(), [](const Track& t) { return t.kind != TrackKind::Raw; })) {
+            say(panel, "This recording has no Renders yet, so there is nothing to tune. Render it with some voices first.");
+            return;
+        }
         std::map<std::string, std::string> groups;  // each Render's voice and its Group, for the manifest
         for (const Track& t : tracks)
             if (const Preset* p = findPreset(panel.presets, t.preset)) groups[t.preset] = p->name + " (" + groupName(p->group) + ")";
@@ -395,6 +399,9 @@ int run(const std::string& presetName) {
         // Remember the learned pitch for the next start, without saving the settings for every small change.
         if (panel.prefs.learnPitch && host.meters.ownPitchHz > 0.f && std::fabs(host.meters.ownPitchHz - panel.prefs.ownPitchHz) > 2.f)
             panel.prefs.ownPitchHz = host.meters.ownPitchHz;
+        // Auto Level's gain too, so the next start begins at the right level instead of climbing from 0 dB.
+        if (panel.prefs.mic.autoLevel && std::fabs(host.meters.autoGainDb - panel.prefs.autoLevelDb) > 1.f)
+            panel.prefs.autoLevelDb = std::round(host.meters.autoGainDb);
         host.audioStatus = audio.status();
         host.hasInput = audio.hasInput();
         host.hasOutput = audio.hasOutput();

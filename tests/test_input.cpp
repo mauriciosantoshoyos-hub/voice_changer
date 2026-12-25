@@ -180,3 +180,15 @@ TEST_CASE("input filters: the defaults bring a faint microphone to a usable reco
     }
     CHECK(settledDb(treated) > -30.f);
 }
+
+TEST_CASE("input filters: Auto Level starts where it was last time, within its range") {
+    for (const auto& [start, expected] : {std::pair{12.f, 12.f}, std::pair{40.f, kAutoLevelMaxDb}, std::pair{std::nanf(""), 0.f}}) {
+        ChainState s = makeChain(kRate);
+        ChainControl c;
+        c.learn = false;
+        c.autoLevelStartDb = start;
+        std::vector<float> silence(512, 0.f), out(512);
+        const ChainReport r = runChain(s, c, silence, out);
+        CHECK(r.autoGainDb == doctest::Approx(expected));  // silence holds it where it started
+    }
+}

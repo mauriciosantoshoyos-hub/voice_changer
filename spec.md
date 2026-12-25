@@ -1,4 +1,4 @@
-# Voice Changer: Spec v0.10
+# Voice Changer: Spec v0.11
 
 ## 1. Goal
 
@@ -60,7 +60,7 @@ A clean microphone signal matters more than anything after it. The *Microphone* 
 - **Two meters:** *In*, the microphone as it arrives, before anything in the app; and *Recorded*, after the whole Microphone stage: what is recorded and what the voice changer hears. Their difference shows how much the app adds.
 - **Clip light:** lights for two seconds whenever the microphone itself reaches full scale (0.99), before any of the app's processing. No setting in the app can repair that, so the light's tooltip and a red line under the box say to turn the microphone's own level down in the system's sound settings (for example pavucontrol).
 - **Mic Gain** (`mic_gain_db`, -12 to +30 dB, default 0): added first. Changes glide over 10 ms.
-- **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -24 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +18 dB. The target leaves about 20 dB of room for loud syllables, so the Limiter seldom works. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds.
+- **Auto Level** (`auto_level`, on by default): watches the speech level (300 ms average) and moves its own gain towards -24 dBFS: up 3 dB a second, down 12 dB a second, between -12 and +18 dB. The target leaves about 20 dB of room for loud syllables, so the Limiter seldom works. Below -55 dBFS it counts as silence and holds its setting, so it never turns up the room. The panel shows what it adds. Its gain is remembered (`auto_level_db`, rounded to a dB, saved when it moved more than 1 dB) and is where it starts next time: from 0 dB, a 5-second Recording from M's faint microphone peaked at only -24 dBFS while it climbed.
 - **Order:** the high-pass (5.17), Mic Gain, Auto Level, the Gate, the rest of the Input Filters, the Limiter.
 - **Limiter** (`limiter_on`, on by default): last, a peak limiter with a ceiling of -1 dBFS, a 1 ms look-ahead and a 150 ms release, so raising the gain can't make the voice distort. It sees each peak 1 ms early and glides its gain down over that millisecond, so the gain never steps: a sudden step flattens the start of a loud syllable and is heard as a crunch (the first version did this). Everything after it, Compare included, is 1 ms later. "limiting N dB" shows while it works.
 - **Gate** (`gate_db`, -90 to -20, default -65; -90 is off): 2 dB down for each dB under the threshold, at most 40 dB down, with a 100 ms hold and a 150 ms release, so quiet word endings survive. It is a microphone setting, not part of a Preset, because it depends on the room. "gate closed" shows while it holds sound back.
@@ -123,8 +123,8 @@ A Preset is a name, a group, a description and these Voice Settings:
   - *Male Monster* and *Female Monster* (for example Ogre, Vampire Lord, Banshee, Medusa): extreme sizes and pitches, Growl, Drive, Breath and Reverb.
   - *Male Robot* and *Female Robot* (for example Classic Robot, Battle Droid, Ship Computer, Doll Bot): Robot or Vocoder in every one, with ring, metal and crush.
 - The list shows the six Groups in that order, each folding; *Other* comes last for User Presets saved there.
-- **Every monster and robot is clearly different within its Group:** on M's two longer USB recordings, every pair in the same Group scores at least 2.1 (the lowest: Assistant AI against Android Singer, and Talking Toy against Battle Droid), and every one at least 2.4 against the raw voice. Pairs across Groups aren't held to it: a female robot may sound like a male one shifted up.
-- **Every human Preset sounds clearly different:** on M's USB recording (a 111 Hz male voice), rendered as 5.14 does, every Preset scores at least 3 on the Voice Difference meter (5.15) against the raw voice, and every pair of Presets at least 2. The values were found by a search that moved each Preset only within a band around its character (pitch ±12%, Formant Scale ±0.05, the tone knobs ±2.5 dB) and kept Tremor to the old voices. (The first versions changed a male speaker very little: Grandfather scored 2.3 against M's own voice and 120 of 780 pairs were under 2.)
+- **Every Preset is clearly different within its Group,** on all three of M's USB recordings (two of 9 to 12 s and the 5 s one from his full export at v0.10), rendered as 5.14 does, taking each pair's lowest score over the three: every pair in the same Group scores at least 2.2 on the Voice Difference meter (5.15), and every Preset at least 3.2 against the raw voice. The lowest pairs: Commander and Gravelly, Teen Boy and Boyish, Older Woman and Storyteller (2.2); Ice Queen and Witch (2.3); Yeti and Cave Beast, Toy Robot Girl and Doll Bot (2.4); Servant Bot and Old Computer (2.5). The lowest against the raw voice: Older Man and Android (3.2). Pairs across Groups aren't held to it: a female robot may sound like a male one shifted up. (On the 5 s recording, v0.10's Presets had 33 pairs under 2, as low as 0.9 for Everyday Woman and Young Woman, and Grandfather at 2.3 against the raw voice.)
+- **How the values were found:** a search that moved each person's Preset only within a band around its character (pitch ±12%, Formant Scale ±0.05, the tone knobs ±2.5 dB) and kept Tremor to the old voices, and each monster's and robot's within a wider band (pitch ±30%, Formant Scale ±0.15, tone ±4 dB), its Effects as designed. Values are searched at the two decimals a Preset file stores, because the meter can tell 0.955 from 0.95 on a short recording.
 - Targets above an octave from the speaker are held at the octave: from a 108 Hz voice, Soprano (245 Hz) comes out at about 216 Hz.
 - **User Presets:** saved in the user's folder. A User Preset with the same name as a Factory Preset hides it; deleting the User Preset brings the Factory one back.
 - **Choosing** a Preset puts its Voice Settings in use. Turning a knob makes it *edited*; the title says so.
@@ -284,7 +284,7 @@ Robot and monster sound, after the Tone filters, in this order. Each field is of
 | `ring_hz`, `ring_mix` | 0 to 2000 Hz; 0 to 1 | ring modulation by a sine: low tones wobble, high ones sound metallic |
 | `metal_hz`, `metal` | 40 to 2000 Hz (0 off); 0 to 1 | a damped comb resonance at that note, feedback 0.55 to 0.97 |
 | `crush_rate_hz` | 500 to 48000 Hz (0 off) | holds each sample to that rate |
-| `crush_bits` | 2 to 16 (0 off) | rounds each sample to that many bits |
+| `crush_bits` | 2 to 16 (0 off) | rounds each sample to that many bits, with steps set against the sound's recent peak (40 ms fall) and none at zero, so it sounds the same at any level. Against full scale, speech at a normal level fell between the steps and came out as bursts with silence between: M heard Glitch Bot, Mainframe, 8-Bit Hero, Glitch Girl, 8-Bit Girl, Toy Robot Girl and Old Computer as cut off |
 | `robot` | 0 to 1 | a flat melody at the Target Pitch (5.3) |
 | `reverb` | 0 to 1 | a small Schroeder reverb (4 combs, 2 all-passes), up to 60% wet |
 
@@ -317,6 +317,7 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 - **Names:** `<now>-tuning-<Recording's stamp>.zip`; in several parts `…-part2of3.zip`.
 - **Size:** sound at 44.1 kHz or more is saved at half its rate (a 63-tap low-pass first) in 16 bits: a quarter of a 24-bit file, and still everything up to 11 kHz, more than the Voice Difference meter uses. Files are stored, not compressed (sound hardly compresses). Each .zip holds at most 28 MB; more makes more parts, in list order. A 12 s Recording with all 120 Renders makes about three.
 - **manifest.json** in the first part: the Recording, the time, and for each sound its file, kind, voice with Group, and sample rates.
+- **No Renders yet:** the button is greyed out and its tooltip says to render first; if asked anyway, the status line says there is nothing to tune and nothing is written. (M's first export held only the raw file.)
 - Runs on a worker thread; the button reads *Exporting…* meanwhile. Errors (a file that can't be read, a full disk) say so on the status line; nothing half-written stays, because each .zip is written to a temporary file first.
 
 ## 6. Settings and saved files
@@ -332,7 +333,7 @@ The usual chain for recording a voice, in the Microphone stage, so the Raw Recor
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (2), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded), `picked_voices` (the names of the picked Presets). Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (2), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `input_filters` (an object with the fields in 5.17), `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`, `show_filters` (whether the Filters are unfolded), `picked_voices` (the names of the picked Presets), `auto_level_db` (where Auto Level starts). Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female`, `male_monster`, `female_monster`, `male_robot`, `female_robot` or `other`), `description`, and the fields in 5.5. Effect fields at 0 are left out of the file. Numbers are stored with two decimals.
 
@@ -357,6 +358,9 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **Render:** the whole-clip pitch follows the voice without octave errors or flicker; one steady gain reaches Auto Level's target and ignores pauses; the changed sound lines up with the raw one and hits the target pitch; stopping returns "stopped"; file names keep the raw timestamp, add the voice, and add the Render's time instead of overwriting; the file and its settings file are saved, a second Render beside it, a stopped one leaves nothing; a job runs on its own thread; the panel renders the chosen Recording's raw file and names an edited voice "(edited)".
 - **Waveforms:** each slice holds its loudest sample and the length is kept; short sounds get fewer slices; a column shows the loudest slice it covers at any width; the cache reads a file in the background, keeps it, forgets it, and marks an unreadable file.
 - **Render several voices:** a batch makes one file per voice on several threads, named after each; stopping at once leaves the rest stopped; workers leave two cores free, at least one, at most four.
+- **Every Factory Preset rendered** on a faint (-45 dBFS) synthetic speaker after a pause: the same length, peaks under 0.98, and no 5 ms frame 30 dB under both neighbours during speech.
+- **Auto Level** starts where it was last time, clamped, and 0 dB for not-a-number.
+- **Bit crush** keeps a quiet sine at most of its level and makes it clearly coarser, loud or quiet.
 - **Export for tuning:** the standard CRC-32; a stored zip with its signatures and entry count; half rate keeps 1 kHz and removes 15 kHz; parts stay under the limit in order, an oversize entry alone; names; a Recording's files and settings in one zip that unzip reads, at 24 kHz; nothing to export is an error.
 - **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; scanning a folder and a missing one; the length from the header alone; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
@@ -372,7 +376,8 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **0.1.2:** Playback, and the Guide folding to a strip.
 - **0.1.3:** the Microphone box, the Grains engine, faster learning, retuned Presets, the real-time audio rules in 5.13.
 - **0.7:** Effects and the four monster and robot Groups.
-- **0.10 (this):** waveforms and the new Recordings layout, the Filters as a grid, Render several voices, Export for tuning.
+- **0.11 (this):** checked and retuned from M's full export; bit crush that works at any level; Auto Level remembered; Export refuses a recording with no Renders.
+- **0.10:** waveforms and the new Recordings layout, the Filters as a grid, Render several voices, Export for tuning.
 - **0.9:** the panel paced so it never spins, and a 512-sample buffer by default.
 - **0.8:** the Input Filters, the In and Recorded meters, and the Raw Recording saved after the Microphone stage.
 - **0.2:** a virtual microphone (a PulseAudio or PipeWire null sink) so other programs can hear the Changed Voice.
@@ -419,7 +424,7 @@ None right now.
 - **A 1 ms look-ahead Limiter and a lower Auto Level target (-24 dBFS, at most +18 dB):** the instant Limiter clicked on loud syllables at high gain.
 - **A Render reuses the live Voice Chain** with the pitch and level worked out first, rather than a separate offline engine, so the two sound alike and share their tests.
 - **A second Render of the same voice gets the Render's time in its name**, so nothing is overwritten (M's naming: the raw timestamp, then the voice).
-- **Monsters and robots are held apart within their own Group only** (at least 2), not against every other Preset: a female robot and a male robot shifted up can be near, and that is expected.
+- **Presets are held apart within their own Group only** (at least 2), not against every other Preset (people too, from v0.11): a female robot and a male robot shifted up can be near, and that is expected.
 - **Effects come after Tone and before Level**, so the soft limit catches anything an Effect makes louder.
 - **Formant Scale reaches 0.6 to 1.6** (from 0.75 to 1.4) for giants and tiny creatures.
 - **Waveforms are scaled to each file's own peak**, with the peak level as text, so a faint raw file still shows its shape and its level is still plain.

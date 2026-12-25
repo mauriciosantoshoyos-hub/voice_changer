@@ -106,6 +106,7 @@ EffectSettings glideEffects(const EffectSettings& from, const EffectSettings& to
 EffectsState makeEffects(float rate) {
     EffectsState s;
     s.rate = rate;
+    s.crushRelease = std::exp(-1.f / (0.04f * rate));
     s.comb.assign(static_cast<std::size_t>(rate / 40.f) + 2, 0.f);
     for (std::size_t b = 0; b < kVocoderBands; ++b) {
         const float hz = 120.f * std::pow(7000.f / 120.f, static_cast<float>(b) / static_cast<float>(kVocoderBands - 1));
@@ -160,7 +161,17 @@ void runEffects(EffectsState& s, const EffectSettings& e, float carrierHz, std::
             }
             x = s.crushHeld;
         }
-        if (levels > 0.f) x = std::round(x * levels) / levels;
+        if (levels > 0.f) {
+            // The steps are set against the sound's recent peak, not full scale. Against full scale, speech
+            // at a normal level fell between the steps of 4 or 5 bits and came out as silence with bursts:
+            // M heard it as cut off (Glitch Bot, Mainframe, 8-Bit Hero and the like).
+            const float a = std::fabs(x);
+            s.crushLevel = a > s.crushLevel ? a : s.crushLevel * s.crushRelease;
+            const float top = std::max(s.crushLevel, 1e-4f);
+            // Mid-rise steps, with no step at zero: the quiet ends of syllables become a coarse buzz instead
+            // of dropping to silence, which at 3 bits still chopped words.
+            x = top * (std::floor(x / top * levels) + 0.5f) / levels;
+        }
         if (e.reverb > 0.f) x += 0.6f * e.reverb * reverberate(s, x, e.reverb);
         sample = x;
     }

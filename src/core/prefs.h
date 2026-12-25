@@ -42,6 +42,7 @@ struct UiPrefs {
     bool seenHeadphoneHint = false;
     bool showGuide = true;        // the Guide beside the controls; shown at first
     bool showFilters = false;     // the Input Filters unfolded in the Microphone box
+    float autoLevelDb = 0.f;      // what Auto Level had reached, so it starts there next time
     std::set<std::string> pickedVoices;  // Presets ticked in the list, for Render picked
 
     bool operator==(const UiPrefs&) const = default;

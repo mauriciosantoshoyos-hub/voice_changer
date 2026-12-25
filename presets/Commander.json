@@ -4,7 +4,7 @@
   "group": "male",
   "description": "Firm and used to being obeyed.",
   "pitch_hz": 96.0,
-  "formant_scale": 0.9,
+  "formant_scale": 0.89,
   "breath": 0.02,
   "tremor": 0.0,
   "rasp": 0.0,

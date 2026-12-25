@@ -6,7 +6,7 @@
   "pitch_hz": 104.0,
   "formant_scale": 0.98,
   "breath": 0.15,
-  "tremor": 0.5,
+  "tremor": 0.35,
   "rasp": 0.45,
   "warmth_db": 2.0,
   "presence_db": -4.0,

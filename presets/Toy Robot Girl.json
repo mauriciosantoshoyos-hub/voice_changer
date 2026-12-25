@@ -3,16 +3,16 @@
   "name": "Toy Robot Girl",
   "group": "female_robot",
   "description": "A little plastic robot.",
-  "pitch_hz": 320.0,
-  "formant_scale": 1.4,
+  "pitch_hz": 280.0,
+  "formant_scale": 1.38,
   "breath": 0.0,
   "tremor": 0.0,
   "rasp": 0.0,
   "warmth_db": 0.0,
-  "presence_db": 0.0,
+  "presence_db": -2.0,
   "air_db": 0.0,
   "output_db": 0.0,
   "robot": 0.8,
   "crush_bits": 5.0,
-  "crush_rate_hz": 11000.0
+  "crush_rate_hz": 6000.0
 }

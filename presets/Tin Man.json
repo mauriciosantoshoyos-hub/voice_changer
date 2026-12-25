@@ -4,7 +4,7 @@
   "group": "male_robot",
   "description": "A man in a tin can.",
   "pitch_hz": 115.0,
-  "formant_scale": 0.95,
+  "formant_scale": 0.92,
   "breath": 0.0,
   "tremor": 0.0,
   "rasp": 0.0,

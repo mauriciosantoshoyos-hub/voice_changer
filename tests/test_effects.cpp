@@ -59,11 +59,20 @@ TEST_CASE("effects: the ring modulator moves a tone to its sum and difference") 
     CHECK(shareAt(out, 500.f) < 0.05f);
 }
 
-TEST_CASE("effects: crushing keeps only so many levels and holds samples") {
+TEST_CASE("effects: crushing keeps only so many levels at any loudness, and holds samples") {
     EffectSettings bits;
     bits.crushBits = 3.f;
-    const auto a = effected(test::sine(300.f, kRate, 0.1f, 0.9f), bits);
-    for (const float x : a) CHECK(std::fabs(x * 4.f - std::round(x * 4.f)) < 1e-4f);
+    // The steps are set against the recent peak, so it works the same loud or quiet.
+    for (const float level : {0.9f, 0.01f}) {
+        CAPTURE(level);
+        const auto in = test::sine(300.f, kRate, 0.2f, level);
+        const auto a = effected(in, bits);
+        std::vector<float> diff(a.size());
+        for (std::size_t i = 0; i < a.size(); ++i) diff[i] = a[i] - in[i];
+        CHECK(test::rms(diff) > 0.1f * test::rms(in));  // clearly coarser
+        // A quiet voice is crushed, not silenced (the first version rounded it to nothing).
+        CHECK(test::rms(a) > 0.6f * test::rms(in));
+    }
     EffectSettings rate;
     rate.crushRateHz = 4800.f;
     const auto b = effected(test::sine(300.f, kRate, 0.1f), rate);

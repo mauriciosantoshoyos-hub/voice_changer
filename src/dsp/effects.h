@@ -69,6 +69,8 @@ struct EffectsState {
     uint32_t noise = 0x6C8E9CF5u;
     float flutter = 0.f;                     // the growl's slowly wandering flutter
     float crushHeld = 0.f, crushCount = 0.f;
+    float crushLevel = 0.f;                  // the sound's recent peak, so bit crush works at any level
+    float crushRelease = 0.9995f;            // how fast that peak falls each sample: about 40 ms at 48 kHz
     std::vector<float> comb;                 // the metallic resonator's delay line
     std::size_t combAt = 0;
     float combDamp = 0.f;

@@ -5,7 +5,7 @@
   "description": "Low and breathy.",
   "pitch_hz": 102.0,
   "formant_scale": 0.97,
-  "breath": 0.4,
+  "breath": 0.46,
   "tremor": 0.0,
   "rasp": 0.15,
   "warmth_db": 2.0,
