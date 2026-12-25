@@ -75,6 +75,10 @@ void takeReading(ShifterState& s, const ShiftControl& c, float hz) {
 
 /// Feed one input sample to the pitch detector; detect 200 times a second.
 void listen(ShifterState& s, const ShiftControl& c, float x) {
+    if (c.knownPitchHz >= 0.f) {  // a Render: the whole-clip analysis knows better than a live guess
+        s.period = c.knownPitchHz > 0.f ? s.rate / std::clamp(c.knownPitchHz, kLowestPitchHz, kMaxPitchHz) : 0.f;
+        return;
+    }
     const auto f1 = biquadStep(s.antiAlias, s.antiAlias1, x);
     const auto f2 = biquadStep(s.antiAlias, s.antiAlias2, f1.y);
     s.antiAlias1 = f1.next;

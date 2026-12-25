@@ -35,6 +35,9 @@ struct HostInfo {
     double playSeconds = 0.0;       // where it is
     double playLength = 0.0;        // how long the loaded file is
     float playbackPeak = 0.f;       // the playing Recording's level, after its volume
+    bool rendering = false;         // a Render runs
+    float renderProgress = 0.f;     // how much of it is done, 0..1
+    std::string renderingWhat;      // what it makes, as the list will name it
     double recordSeconds = 0.0;
     std::string recordingDir;
 };
@@ -51,6 +54,8 @@ struct PanelRequests {
     std::optional<double> seekTo;    // seconds, while playing
     bool rescanTakes = false;
     std::optional<Track> deleteTrack;
+    std::optional<Track> render;     // render this raw Track with the voice in use (see renderName())
+    bool stopRender = false;
     bool toggleRecording = false;
     bool reloadPresets = false;
     bool refreshDevices = false;
@@ -105,6 +110,14 @@ ChainControl chainControlOf(const PanelState& state);
 
 /// @brief Return a shift as text, such as "+9.7 semitones".
 std::string semitoneText(float ratio);
+
+/// @brief Return the raw Track of the Recording that the chosen Track belongs to, or nullptr without one.
+/// @param chosen The chosen Track's file.
+const TrackRow* rawRowOf(const std::vector<TrackRow>& rows, const std::string& chosen);
+
+/// @brief Return the name a Render with the voice in use gets: the Preset's, with " (edited)" when its
+/// knobs were moved. See spec: Render.
+std::string renderName(const PanelState& state);
 
 /// @brief Return the row of the Track whose file is `file`, or nullptr.
 const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& file);

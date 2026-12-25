@@ -10,6 +10,7 @@
 #include "standalone/audio_io.h"
 #include "standalone/display_scale.h"
 #include "tape/recorder.h"
+#include "tape/render_job.h"
 #include "tape/takes.h"
 #include "tape/wav.h"
 
@@ -153,6 +154,31 @@ void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
     if (wasPlaying && !player.playing() && !r.togglePlay) panel.cursorSeconds = 0.0;
 }
 
+/// Start a Render when the panel asks for one, stop it when asked, and take its result when it's done:
+/// the new file is chosen in the list, or the status line says why there is none.
+void handleRender(PanelState& panel, std::unique_ptr<RenderJob>& job) {
+    if (panel.requests.render && !job) {
+        const RenderSettings settings{renderName(panel), panel.prefs.voice, panel.prefs.engine,
+                                      typicalVoice(panel.prefs.voiceType).formantScale, panel.prefs.mic.gateDb};
+        job = std::make_unique<RenderJob>(*panel.requests.render, settings,
+                                          fileTimestamp(std::chrono::system_clock::now(), true), panel.prefs.recordingBits);
+    }
+    if (job && panel.requests.stopRender) job->stop();
+    if (!job || !job->done()) return;
+    const Result<std::filesystem::path> made = job->finish();
+    if (const std::filesystem::path* file = valueOf(made)) {
+        say(panel, "Rendered \u201C" + job->settings().preset + "\u201D from " + takeTitle(job->raw().timestamp));
+        rescanTakes(panel);
+        panel.chosenTrack = file->string();
+        panel.cursorSeconds = 0.0;
+    } else if (errorOf(made)->context == "stopped") {
+        say(panel, "The Render was stopped; nothing was saved.");
+    } else {
+        say(panel, "The Render failed: " + describe(*errorOf(made)));
+    }
+    job.reset();
+}
+
 /// Load the Presets, and choose the first one when the chosen one is gone. Reports unreadable files.
 void reloadPresets(PanelState& panel, bool firstTime) {
     panel.presets = loadPresets(factoryPresetDir(), userPresetDir());
@@ -216,6 +242,7 @@ int run(const std::string& presetName) {
     rescanTakes(panel);
     std::string scannedDir = recordingDir(panel.prefs).string();
     bool wasPlaying = false;
+    std::unique_ptr<RenderJob> renderJob;  // at most one Render at a time
     ChainControl sent{};
     bool sentAny = false;
     double changedAt = 0.0;
@@ -238,6 +265,7 @@ int run(const std::string& presetName) {
             panel.requests.rescanTakes = true;
         }
         handlePlayback(panel, engine.player(), wasPlaying);
+        handleRender(panel, renderJob);
         if (panel.requests.reloadPresets) reloadPresets(panel, false);
         if (panel.requests.refreshDevices) {
             host.inputs = AudioIo::devices(true);
@@ -307,6 +335,9 @@ int run(const std::string& presetName) {
         host.playSeconds = engine.player().position();
         host.playLength = engine.player().length();
         host.playbackPeak = engine.player().peak();
+        host.rendering = renderJob != nullptr;
+        host.renderProgress = renderJob ? renderJob->progress() : 0.f;
+        host.renderingWhat = renderJob ? renderJob->settings().preset : std::string{};
         applied = panel.prefs;
 
         ImGui_ImplOpenGL3_NewFrame();
@@ -335,6 +366,7 @@ int run(const std::string& presetName) {
         }
     }
 
+    renderJob.reset();  // stops a running Render and waits for it; a stopped Render saves nothing
     recorder.stop();
     audio.close();
     recorder.settle();

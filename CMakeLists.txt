@@ -35,6 +35,8 @@ add_library(vc_core STATIC
   src/engine/player.cpp
   src/presets/preset.cpp
   src/tape/recorder.cpp
+  src/tape/render.cpp
+  src/tape/render_job.cpp
   src/tape/takes.cpp
   src/tape/wav.cpp
   src/core/prefs.cpp
@@ -71,6 +73,7 @@ add_executable(vc_tests
   tests/test_panel.cpp
   tests/test_presets.cpp
   tests/test_prefs.cpp
+  tests/test_render.cpp
   tests/test_tape.cpp
   tests/test_takes.cpp
 )

@@ -1,5 +1,10 @@
 # Spec review log
 
+## v0.5, third change (2026-12-25)
+
+- **What:** Render (5.14): change a saved raw file afterwards with any voice, on its own thread, with the whole clip's pitch and level known first; file named after the raw timestamp and the voice, a settings file next to it; voice-changer-render renders this way by default.
+- **Why:** M asked to "capture raw, without filter, then apply filter", with each rendered track keeping the raw file's timestamp and adding the filter's name.
+
 ## v0.5, second change (2026-12-25)
 
 - **What:** a Sound devices box in the main window (In, Out, buffer, rate, delay, dropouts, Cushion) instead of Settings (5.9, 5.10); a playback Volume with a meter (5.7, `playback_db`); Learn My Pitch takes the median of a Pitch Histogram instead of a running average (5.4).

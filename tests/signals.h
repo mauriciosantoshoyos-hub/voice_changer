@@ -128,3 +128,77 @@ inline std::vector<float> spectralShifted(std::span<const float> in, float rate,
 }
 
 }  // namespace vc::test
+
+namespace vc::test {
+
+/// The traits of a made-up speaker, for the Voice Difference meter's calibration.
+struct Speaker {
+    float pitchHz = 115.f;
+    float rangeSemitones = 3.f;  // the pitch's rise and fall, either way
+    float formantScale = 1.f;    // 1 is an average man
+    float noiseDb = -30.f;       // breath noise against the voice; higher is breathier
+    float tiltDb = 0.f;          // a shelf above 1 kHz: negative is darker
+    unsigned seed = 1;
+};
+
+/// Four seconds of "speech": five vowels in turn, a pitch that rises and falls, breath noise, and tilt.
+inline std::vector<float> speech(const Speaker& who, float rate) {
+    const std::array<std::array<float, 3>, 5> vowels{{{730.f, 1090.f, 2440.f},   // a
+                                                       {270.f, 2290.f, 3010.f},   // i
+                                                       {300.f, 870.f, 2240.f},    // u
+                                                       {530.f, 1840.f, 2480.f},   // e
+                                                       {570.f, 840.f, 2410.f}}};  // o
+    const std::size_t part = static_cast<std::size_t>(0.8f * rate);
+    std::vector<float> out;
+    uint32_t noise = 2463534242u * who.seed;
+    double phase = 0.0;
+    for (std::size_t v = 0; v < vowels.size(); ++v) {
+        std::vector<float> seg(part);
+        for (std::size_t i = 0; i < part; ++i) {
+            const double t = static_cast<double>(out.size() + i) / rate;
+            const double semis = who.rangeSemitones * std::sin(2.0 * std::numbers::pi * 0.6 * t + who.seed);
+            phase += who.pitchHz * std::exp2(semis / 12.0) / rate;
+            const double p = phase - std::floor(phase);
+            seg[i] = static_cast<float>(p < 0.6 ? 0.5 - 0.5 * std::cos(std::numbers::pi * p / 0.6) : std::cos(std::numbers::pi * 0.5 * (p - 0.6) / 0.4));
+        }
+        float last = 0.f;
+        double energy = 0.0;
+        for (float& x : seg) {
+            const float d = x - last;
+            last = x;
+            x = d;
+            energy += static_cast<double>(d) * d;
+        }
+        // Breath noise at `noiseDb` against the pulses, before the throat shapes both.
+        const float level = static_cast<float>(std::sqrt(energy / static_cast<double>(part))) * std::pow(10.f, who.noiseDb / 20.f) * 1.732f;
+        for (float& x : seg) {
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            x += level * (static_cast<float>(noise >> 8) / 8388608.f - 1.f);
+        }
+        for (const float hz : vowels[v]) {
+            const BiquadCoeffs c = peak(hz * who.formantScale, 24.f, 6.f, rate);
+            BiquadState s;
+            for (float& x : seg) {
+                const auto r = biquadStep(c, s, x);
+                s = r.next;
+                x = r.y;
+            }
+        }
+        const BiquadCoeffs tilt = highShelf(1000.f, who.tiltDb, rate);
+        BiquadState ts;
+        for (std::size_t i = 0; i < part; ++i) {
+            const auto r = biquadStep(tilt, ts, seg[i]);
+            ts = r.next;
+            const float env = std::min(1.f, std::min(static_cast<float>(i), static_cast<float>(part - i)) / (0.05f * rate));
+            out.push_back(r.y * env);
+        }
+    }
+    float top = 0.f;
+    for (const float x : out) top = std::max(top, std::fabs(x));
+    for (float& x : out) x *= 0.5f / top;
+    return out;
+}
+
+}  // namespace vc::test

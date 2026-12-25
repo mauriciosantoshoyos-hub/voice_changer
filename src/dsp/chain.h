@@ -55,6 +55,7 @@ struct ChainControl {
     bool learn = true;      // whether to keep learning the speaker's Own Pitch while they talk
     int learnReset = 0;     // a change starts learning again from own.pitchHz
     bool bypass = false;    // Compare: the microphone after its gain, unchanged
+    float knownPitchHz = -1.f;  // a Render's pitch for the Shifter's marks; -1 to detect live (see ShiftControl)
 
     bool operator==(const ChainControl&) const = default;
 };

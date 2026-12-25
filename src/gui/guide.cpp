@@ -116,6 +116,18 @@ std::vector<GuideSection> guideSections() {
           "- Listen is muted while a recording plays, so you don't hear yourself over it.",
           "- Delete removes the chosen line's file. It asks first; the recording's other files stay.",
           "- Refresh looks again, for example after you moved files in the folder."}},
+        {"Rendering a recording again",
+         {"Render changes a recording's raw file afterwards, with any voice. It sounds cleaner than the live "
+          "version: knowing the whole recording, it finds your pitch and level more surely and makes fewer glitches.",
+          "1. Choose any line of the recording under Recordings.",
+          "2. Choose a voice on the left, and change its knobs if you like.",
+          "3. Press Render with, which names the voice. A bar shows how far it is; Stop throws it away.",
+          "- The result appears under the recording as Render: and the voice's name, and is chosen, ready to play.",
+          "- Its file keeps the recording's date and time and adds the voice's name. Rendering the same voice "
+          "again adds the time of the new Render instead of replacing the old one. An edited voice is called, "
+          "for example, Alto (edited).",
+          "- Next to each Render, a small .json file keeps the exact settings, so it can be made again.",
+          "- Live Listen and Record work as before while it renders."}},
         {"Listening and feedback",
          {"Listen plays the changed voice in your headphones while you speak. Always use headphones: speakers feed "
           "back into the microphone and howl.",

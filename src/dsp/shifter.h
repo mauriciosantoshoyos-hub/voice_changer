@@ -15,6 +15,9 @@ struct ShiftControl {
     float formantRatio = 1.f;  // how far the Formants move: above 1 sounds like a smaller person
     float breath = 0.f;        // 0..1, how much breath noise to add along the voice
     float ownPitchHz = 150.f;  // the speaker's usual pitch; readings far from it are taken for errors
+    // The pitch where marks are being made, when a whole-clip analysis already knows it (Render):
+    // -1 means detect it live, 0 means no pitch here.
+    float knownPitchHz = -1.f;
 
     bool operator==(const ShiftControl&) const = default;
 };

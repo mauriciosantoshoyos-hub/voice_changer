@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// voice-changer-render: run a WAV file through a Preset without a sound card. For tests and for
-// changing recordings after the fact.
+// voice-changer-render: run a WAV file through a Preset without a sound card. By default it is a Render
+// (the whole clip's pitch and level worked out first, see spec: Render); --live runs it as the live app would.
 #include "core/files.h"
 #include "dsp/chain.h"
 #include "presets/preset.h"
+#include "tape/render.h"
 #include "tape/wav.h"
 
 #include <cstdio>
@@ -19,7 +20,9 @@ using namespace vc;
 constexpr const char* kUsage =
     "voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher]\n"
     "                     [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32]\n"
-    "                     [--mic-gain-db DB] [--no-auto-level] [--gate-db DB]\n"
+    "                     [--mic-gain-db DB] [--no-auto-level] [--gate-db DB] [--live]\n"
+    "Without --live it renders: pitch and level come from the whole clip, and the --own-pitch-hz,\n"
+    "--no-learn, --mic-gain-db and --no-auto-level options don't apply.\n"
     "Environment: VC_PRESET_DIR (the Factory Presets)\n";
 
 struct Options {
@@ -27,6 +30,7 @@ struct Options {
     VoiceType own = VoiceType::Lower;
     std::optional<float> ownPitchHz;
     bool learn = true;
+    bool live = false;
     int bits = 24;
     MicSettings mic;
 };
@@ -53,6 +57,8 @@ Result<Options> parseArgs(int argc, char** argv) {
             o.mic.gateDb = static_cast<float>(std::atof(argv[++i]));
         } else if (a == "--no-auto-level") {
             o.mic.autoLevel = false;
+        } else if (a == "--live") {
+            o.live = true;
         } else if (a == "--no-learn") {
             o.learn = false;
         } else if (a == "--bits" && hasValue) {
@@ -73,6 +79,30 @@ std::optional<Preset> findPreset(const std::string& name) {
     return std::nullopt;
 }
 
+/// Write `sound` to `path`. Says why on stderr when it can't.
+bool save(const std::string& path, const MonoSound& sound, int bits) {
+    Result<WavWriter> made = WavWriter::create(path, 1, sound.sampleRate, bits);
+    if (const Error* e = errorOf(made)) {
+        std::fprintf(stderr, "%s\n", describe(*e).c_str());
+        return false;
+    }
+    WavWriter& writer = std::get<WavWriter>(made);
+    return writer.write(sound.samples) && writer.close();
+}
+
+/// Render `sound` with the voice in `control`, the way the app's Render does.
+int renderFile(const Options& o, const MonoSound& sound, const ChainControl& control) {
+    const RenderSettings settings{o.preset, control.voice, VoiceEngine::Grains, control.own.formantScale, o.mic.gateDb};
+    const auto made = renderSound(sound, settings, [](float) { return true; });
+    if (const Error* e = errorOf(made)) {
+        std::fprintf(stderr, "%s\n", describe(*e).c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "own pitch %.0f Hz, gain %+.1f dB\n", static_cast<double>(valueOf(made)->second.ownPitchHz),
+                 static_cast<double>(valueOf(made)->second.gainDb));
+    return save(o.out, valueOf(made)->first, o.bits) ? 0 : 1;
+}
+
 int run(const Options& o) {
     const Result<MonoSound> read = readWav(o.in);
     if (const Error* e = errorOf(read)) {
@@ -90,6 +120,7 @@ int run(const Options& o) {
         control.voice = preset->voice;
     }
     control.own = typicalVoice(o.own);
+    if (!o.live) return renderFile(o, sound, control);
     if (o.ownPitchHz) control.own.pitchHz = *o.ownPitchHz;
     control.learn = o.learn;
     control.mic = o.mic;

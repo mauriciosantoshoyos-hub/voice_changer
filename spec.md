@@ -190,9 +190,9 @@ A beginner's tour of the app, because the panel is small and its words are short
 
 ### 5.12 voice-changer-render
 
-`voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32] [--mic-gain-db DB] [--no-auto-level] [--gate-db DB]`
+`voice-changer-render --in IN.wav --out OUT.wav [--preset NAME] [--own lower|higher] [--own-pitch-hz HZ] [--no-learn] [--bits 16|24|32] [--mic-gain-db DB] [--no-auto-level] [--gate-db DB] [--live]`
 
-Runs a WAV file (any channels, mixed to mono) through the Voice Chain and writes a mono file of the same length, lined up. Exit code 1 for a missing file, an unknown Preset or an existing output; 2 for a wrong command line.
+Renders a WAV file (any channels, mixed to mono) as 5.14 does and writes a mono file of the same length, lined up. With `--live` it runs the file through the Voice Chain as the live app would instead (then the Own Pitch, learning, Mic Gain and Auto Level options apply). Exit code 1 for a missing file, an unknown Preset or an existing output; 2 for a wrong command line.
 
 ### 5.13 Real-time audio
 
@@ -207,6 +207,22 @@ The rules the audio path follows, so the sound never stutters, clicks or drifts:
 - **Precomputed tables ("caching"):** FFT twiddles and bit-reversal, the Spectral engine's window, and one 4096-point Hann table that every grain reads at its own length are made once. Filter coefficients are recomputed only while a tone setting is moving. Presets and the Recordings list are read once and again only when something changed; a clip is read into memory once when it starts playing.
 - **Windowing and overlap-add:** the Spectral engine uses Hann analysis and synthesis windows at 4× overlap, scaled by the measured window sum; the Grains engine scales each grain by spacing ÷ half-length so overlapping windows add up to the original level. Both are tested to keep the level at a ratio of 1.
 
+### 5.14 Render
+
+A Render changes a saved Raw Recording afterwards, with any voice. M asked for it: "capture raw, without filter, then apply filter".
+
+- **Start:** *Render with <voice>* in the Recordings box, under the buttons. It renders the raw Track of the chosen Track's Recording with the Voice Settings in use (edits included), the Voice Engine, the Voice Type's Formant Scale and the Gate. Greyed out when the Recording has no raw file. One Render at a time.
+- **While it runs:** a progress bar names what it makes, with *Stop*. It runs on its own thread, so Listen, Record and playback go on. A stopped Render saves nothing. Quitting stops it.
+- **Better than live, because the whole clip is known first:**
+  - Pitch: read every 5 ms over the whole clip, as live, then octave errors folded back towards the clip's median and towards the neighbours on *both* sides; gaps in a voice of up to 10 ms are filled and voiced bits under 15 ms dropped. The Shifter is handed this pitch at the moment its marks are made, instead of guessing it live.
+  - Own Pitch: the median of the whole clip, from the first word.
+  - Level: one steady gain that brings the clip's speech (the 50 ms stretches within 25 dB of the loud ones) to Auto Level's target, instead of Auto Level moving while it learns.
+  - The rest is the live Voice Chain, so a Render sounds like the live voice, only steadier. The result lines up with the raw file sample for sample.
+- **File name:** the raw file's timestamp, `-rendered-` and the voice's name: `2026-12-25T104617-rendered-Older Man.wav`. An edited voice is named with " (edited)". If that file is already there, the Render's own time goes in brackets after the name, `2026-12-25T104617-rendered-Older Man (2026-12-25T160102).wav`, so nothing is overwritten. Saved in the raw file's folder, in the Recording format chosen in Settings.
+- **Settings file:** next to it, the same name with `.json`: `version`, `rendered_at`, `raw_file`, `preset`, `voice` (the Preset fields), `voice_engine`, `own_formant_scale`, `gate_db`, and what the Render worked out: `own_pitch_hz`, `gain_db`. Enough to make it again. Deleting the Render deletes it too.
+- **When done:** the status line says so, the list is read again and the new Track is chosen. A failure (the raw file can't be read, the disk is full) is said on the status line.
+- **voice-changer-render** (5.12) renders the same way by default; `--live` runs a file as the live app would.
+
 ## 6. Settings and saved files
 
 | File | Where | Format |
@@ -215,6 +231,7 @@ The rules the audio path follows, so the sound never stutters, clicks or drifts:
 | User Presets | `$XDG_DATA_HOME/voice_changer/presets/<name>.json`, else `~/.local/share/voice_changer/presets/` | Preset file |
 | Factory Presets | `$VC_PRESET_DIR`, else `../share/voice_changer/presets` next to the program, else `../presets` | Preset file |
 | Recordings | the Recording Folder: `recording_dir`, else `$XDG_MUSIC_DIR/Voice Changer`, else `~/Music/Voice Changer` | WAV |
+| Render settings | next to each rendered WAV, same name with `.json` (5.14) | JSON |
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
@@ -234,6 +251,7 @@ The app writes no log files. Problems go to the status line, and the few that ha
 - **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
 - **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
+- **Render:** the whole-clip pitch follows the voice without octave errors or flicker; one steady gain reaches Auto Level's target and ignores pauses; the changed sound lines up with the raw one and hits the target pitch; stopping returns "stopped"; file names keep the raw timestamp, add the voice, and add the Render's time instead of overwriting; the file and its settings file are saved, a second Render beside it, a stopped one leaves nothing; a job runs on its own thread; the panel renders the chosen Recording's raw file and names an edited voice "(edited)".
 - **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
 - **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
@@ -287,6 +305,8 @@ None right now.
 - **Recordings are read whole into memory** for playback: simple and safe on the audio thread; fine for clips of a few minutes.
 - **Recordings keep every sample:** the Voice Chain runs all the microphone sound that arrives and only Listen waits, so a late or bursty microphone never cuts a Recording; a bigger delay on Listen (the Cushion, at most 100 ms) is the price.
 - **A 1 ms look-ahead Limiter and a lower Auto Level target (-24 dBFS, at most +18 dB):** the instant Limiter clicked on loud syllables at high gain.
+- **A Render reuses the live Voice Chain** with the pitch and level worked out first, rather than a separate offline engine, so the two sound alike and share their tests.
+- **A second Render of the same voice gets the Render's time in its name**, so nothing is overwritten (M's naming: the raw timestamp, then the voice).
 - The program is called **Voice Changer** (`voice-changer`); its folders are named `voice_changer` after the repository.
 
 ## 13. Glossary
@@ -322,6 +342,7 @@ None right now.
 - **Raw Recording:** the WAV file of the microphone as it was.
 - **Recordings box:** the part of the panel that lists Recordings and plays them back (5.7).
 - **Recording:** one Raw Recording and one Changed Recording made together.
+- **Render:** a Changed Track made afterwards from a Raw Recording, with the whole clip's pitch and level known first (5.14).
 - **Recording Folder:** where Recordings go.
 - **Shifter:** the step that moves Pitch and Formants.
 - **Spectral:** the second Voice Engine: a phase vocoder (5.3).

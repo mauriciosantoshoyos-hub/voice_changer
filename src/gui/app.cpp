@@ -450,6 +450,29 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     ui::endCard();
 }
 
+/// The Render line: a button that changes the chosen recording's raw file with the voice in use, or how
+/// far a running Render is, with Stop.
+void drawRender(PanelState& state, const HostInfo& host, const Style& s) {
+    if (host.rendering) {
+        if (ui::button(s, "Stop")) state.requests.stopRender = true;
+        ui::hint("Stop the Render. Nothing is saved.");
+        ImGui::SameLine();
+        const std::string what = "Rendering " + host.renderingWhat;
+        ImGui::ProgressBar(host.renderProgress, ImVec2(-1.f, 0.f), what.c_str());
+        return;
+    }
+    const TrackRow* raw = rawRowOf(state.tracks, state.chosenTrack);
+    const std::string name = renderName(state);
+    ImGui::BeginDisabled(!raw);
+    const std::string label = "Render with " + name;
+    if (ui::button(s, label.c_str()) && raw) state.requests.render = raw->track;
+    ImGui::EndDisabled();
+    ui::hint(raw ? "Change this recording's raw file with the voice chosen now, and add the result to the list as "
+                   "\u201CRender: " + name + "\u201D. It works out your pitch and level from the whole recording first, "
+                   "so it sounds cleaner than the live version. You can keep using the app meanwhile."
+                 : std::string("This recording has no raw file to render from."));
+}
+
 void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     ui::beginCard(s, "recordings", "Recordings", CardKind::Level, 0.f);
     if (state.tracks.empty()) {
@@ -503,6 +526,7 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     ImGui::SameLine();
     if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
     ui::hint("Look for recordings again, for example after you moved files in the folder.");
+    drawRender(state, host, s);
     const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
     const double at = host.playing ? host.playSeconds : state.cursorSeconds;
     float position = static_cast<float>(at);
@@ -723,6 +747,19 @@ void handlePlayKey(PanelState& state) {
 }
 
 }  // namespace
+
+const TrackRow* rawRowOf(const std::vector<TrackRow>& rows, const std::string& chosen) {
+    const TrackRow* row = findTrack(rows, chosen);
+    if (!row) return nullptr;
+    for (const TrackRow& r : rows)
+        if (r.track.timestamp == row->track.timestamp && r.track.kind == TrackKind::Raw) return &r;
+    return nullptr;
+}
+
+std::string renderName(const PanelState& state) {
+    const std::string name = state.prefs.presetName.empty() ? "My voice" : state.prefs.presetName;
+    return isEdited(state.prefs.voice, findPreset(state.presets, state.prefs.presetName)) ? name + " (edited)" : name;
+}
 
 const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& file) {
     for (const TrackRow& r : rows)

@@ -171,7 +171,8 @@ ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const
 
     const VoiceSettings voice = clampVoice(control.voice);
     const OwnVoice own{s.learnedPitch, control.own.formantScale};
-    const ShiftControl target = controlFor(voice, own);
+    ShiftControl target = controlFor(voice, own);
+    target.knownPitchHz = control.knownPitchHz;
     const float blockSeconds = static_cast<float>(n) / s.rate;
     s.smoothed = s.smoothedValid ? glide(s.smoothed, target, 1.f - std::exp(-blockSeconds / 0.08f)) : target;
     s.smoothedValid = true;

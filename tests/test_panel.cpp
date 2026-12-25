@@ -69,6 +69,11 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
         host.playSeconds = 4.0;
         host.playLength = 12.5;
         for (int i = 0; i < 3; ++i) h.frame(state, host, theme);
+        host.rendering = true;
+        host.renderProgress = 0.4f;
+        host.renderingWhat = "Alto";
+        for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
+        host.rendering = false;
         state.presets = {};
         state.askDeleteTrack = true;
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
@@ -135,9 +140,28 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
                              "raw file", "changed file", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
                              "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
-                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob"}) {
+                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob", "Render with"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);
     }
     CHECK(guideSections().front().openAtFirst);
+}
+
+TEST_CASE("panel: a Render starts from the chosen recording's raw file and is named after the voice in use") {
+    PanelState state;
+    state.presets = loadPresets(VC_SOURCE_PRESET_DIR, {});
+    for (const Track& t : sortTracks({"/m/2026-12-25T100000-raw.wav", "/m/2026-12-25T100000-changed-Alto.wav",
+                                      "/m/2026-12-24T100000-changed-Alto.wav"}))
+        state.tracks.push_back({t, 12.5});
+    state.chosenTrack = "/m/2026-12-25T100000-changed-Alto.wav";
+    REQUIRE(rawRowOf(state.tracks, state.chosenTrack));
+    CHECK(rawRowOf(state.tracks, state.chosenTrack)->track.file == "/m/2026-12-25T100000-raw.wav");
+    CHECK_FALSE(rawRowOf(state.tracks, "/m/2026-12-24T100000-changed-Alto.wav"));  // no raw file to start from
+    CHECK_FALSE(rawRowOf(state.tracks, "/m/missing.wav"));
+    const Preset* alto = findPreset(state.presets, "Alto");
+    REQUIRE(alto);
+    state.prefs = withPreset(state.prefs, *alto);
+    CHECK(renderName(state) == "Alto");
+    state.prefs.voice.breath += 0.2f;
+    CHECK(renderName(state) == "Alto (edited)");
 }
