@@ -34,23 +34,23 @@ struct HostInfo {
     bool playing = false;           // a Recording plays
     double playSeconds = 0.0;       // where it is
     double playLength = 0.0;        // how long the loaded file is
+    float playbackPeak = 0.f;       // the playing Recording's level, after its volume
     double recordSeconds = 0.0;
     std::string recordingDir;
 };
 
-/// @brief One line of the Recordings list.
-struct TakeRow {
-    Take take;
-    double seconds = 0.0;  // length of its raw file, or of the changed one when the raw one is missing
+/// @brief One line of the Recordings list: one playable file.
+struct TrackRow {
+    Track track;
+    double seconds = 0.0;  // its length
 };
 
 /// @brief What the panel asks the program to do. The panel never does these itself.
 struct PanelRequests {
-    bool togglePlay = false;         // play the chosen Recording from the cursor, or stop
-    bool switchSide = false;         // the side changed while playing: keep playing at the same place, from the other file
+    bool togglePlay = false;         // play the chosen Track from the cursor, or stop
     std::optional<double> seekTo;    // seconds, while playing
     bool rescanTakes = false;
-    std::optional<Take> deleteTake;
+    std::optional<Track> deleteTrack;
     bool toggleRecording = false;
     bool reloadPresets = false;
     bool refreshDevices = false;
@@ -72,11 +72,10 @@ struct PanelState {
     PresetGroup saveGroup = PresetGroup::Other;
     std::string filter;
     // Playback. See spec: Playback.
-    std::vector<TakeRow> takes;
-    std::string chosenTake;             // timestamp of the chosen Recording
-    TakeSide side = TakeSide::Changed;  // which of its files plays
+    std::vector<TrackRow> tracks;
+    std::string chosenTrack;            // the chosen Track's file
     double cursorSeconds = 0.0;         // where Play starts
-    bool askDeleteTake = false;
+    bool askDeleteTrack = false;
     // The clip light stays lit for a moment after the microphone clipped.
     int clipsSeen = 0;
     double clipLitUntil = 0.0;  // ImGui time
@@ -107,8 +106,8 @@ ChainControl chainControlOf(const PanelState& state);
 /// @brief Return a shift as text, such as "+9.7 semitones".
 std::string semitoneText(float ratio);
 
-/// @brief Return the row of the Recording with `timestamp`, or nullptr.
-const TakeRow* findTake(const std::vector<TakeRow>& rows, const std::string& timestamp);
+/// @brief Return the row of the Track whose file is `file`, or nullptr.
+const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& file);
 
 /// @brief Return a time in seconds as minutes and seconds, such as "1:05".
 std::string clockText(double seconds);

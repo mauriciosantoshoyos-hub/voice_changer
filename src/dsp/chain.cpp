@@ -11,6 +11,8 @@ namespace {
 
 /// Speech quieter than this, after Mic Gain, is taken for silence: Auto Level leaves its setting alone.
 constexpr float kSpeechFloorDb = -55.f;
+/// How long Learn My Pitch remembers what it heard: long enough to know a voice, short enough to follow a new one.
+constexpr float kLearnMemorySeconds = 30.f;
 
 float follow(float from, float to, float k) { return from + (to - from) * k; }
 float coefficient(float seconds, float rate) { return 1.f - std::exp(-1.f / (seconds * rate)); }
@@ -51,13 +53,12 @@ void refreshCoefficients(ChainState& s) {
     }
 }
 
-/// Learn the Own Pitch from what the Shifter hears. Fast at first, so the shift is right within a second
-/// of speech, then slow, so a single question or shout doesn't move it.
+/// Learn My Pitch: the Own Pitch is the median of what was heard over the last half minute or so, once
+/// half a second of voice has been heard. Until then the starting value stays. See spec: Learn My Pitch.
 void learn(ChainState& s, float heardHz, float seconds) {
-    if (heardHz <= 0.f) return;
-    s.voicedSeconds += seconds;
-    const float settle = std::clamp(0.3f + 0.5f * s.voicedSeconds, 0.3f, 4.f);
-    s.learnedPitch = followOwnPitch(s.learnedPitch, heardHz, seconds, settle);
+    s.heardPitches = withPitchReading(s.heardPitches, heardHz, seconds, kLearnMemorySeconds);
+    const float median = histogramMedianHz(s.heardPitches, 0.5f);
+    if (median > 0.f) s.learnedPitch = std::clamp(median, kMinPitchHz, kMaxPitchHz);
 }
 
 /// Run one sample through the look-ahead Limiter and return it, the look-ahead later and turned down if needed.
@@ -158,7 +159,7 @@ ChainReport runChain(ChainState& s, const ChainControl& control, std::span<const
         s.learnedPitch = std::clamp(control.own.pitchHz, kMinPitchHz, kMaxPitchHz);
         s.learnReset = control.learnReset;
         s.learnedValid = true;
-        s.voicedSeconds = control.learn ? 0.f : s.voicedSeconds;
+        s.heardPitches = control.learn ? PitchHistogram{} : s.heardPitches;
     }
     for (std::size_t i = 0; i < n; ++i) {
         report.inputPeak = std::max(report.inputPeak, std::fabs(in[i]));

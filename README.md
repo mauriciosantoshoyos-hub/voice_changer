@@ -22,7 +22,7 @@ cmake --build build -j
 ./build/voice-changer
 ```
 
-Use headphones, then turn on *Listen*. If *Clip* lights up under *Microphone*, turn the microphone down in your system's sound settings. The *Guide* on the right explains the rest, and *Recordings* plays back what you recorded.
+Choose your microphone and headphones under *Sound devices*, then turn on *Listen*. If *Clip* lights up under *Microphone*, turn the microphone down in your system's sound settings. The *Guide* on the right explains the rest, and *Recordings* plays back what you recorded.
 
 ## Test
 

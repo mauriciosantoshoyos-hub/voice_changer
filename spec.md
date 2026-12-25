@@ -89,7 +89,7 @@ Two Voice Engines, chosen in Settings (`voice_engine`). Both move Pitch and Form
 The shift is worked out from who is speaking, so one Preset sounds right for anyone.
 
 - **Voice Type:** *Lower* (a typical man: 120 Hz, Formant Scale 1.00) or *Higher* (a typical woman: 210 Hz, Formant Scale 1.14). It sets the Own Formant Scale and the starting Own Pitch.
-- **Learn My Pitch** (on by default): each pitch heard moves the Own Pitch, in octaves. It is quick at first (settling in 0.3 seconds of speech plus half the speech heard so far) and slow later (at most 4 seconds), so the shift is right within about a second of talking, and a single question or shout doesn't move it. One wild reading moves it by half a semitone at most. The learned value is saved and used at the next start.
+- **Learn My Pitch** (on by default): the Own Pitch is the median of the pitches heard over about the last 30 seconds (a Pitch Histogram in quarter-semitone steps, older readings fading), once half a second of voice has been heard; until then the starting value stays. A median isn't pulled up by the high start of each phrase or by an octave error, as the first versions' running average was (on M's USB recording it sat 6% high for the first four seconds). The learned value is saved and used at the next start.
 - **Start over** goes back to the Voice Type's pitch. Choosing the other Voice Type does too.
 - With learning off, the user sets the Own Pitch with a slider.
 - **Pitch Ratio** = Target Pitch ÷ Own Pitch. **Formant Ratio** = Formant Scale ÷ Own Formant Scale. Using ratios keeps the speaker's own rise and fall, which is much of what makes speech sound human.
@@ -136,14 +136,14 @@ A Preset is a name, a group, a description and these Voice Settings:
 
 The *Recordings* box, under *Listen and record*, plays back what the app recorded.
 
-- **List:** every Recording in the Recording Folder, newest first: date and time, the Preset used ("(raw only)" when the changed file is missing) and the length. Files whose names don't follow the Recording pattern are left out.
+- **List:** every Track in the Recording Folder, one line each with its length: *Raw* (`<stamp>-raw.wav`), *Live: Preset* (`<stamp>-changed-<Preset>.wav`) and *Render: Preset* (`<stamp>-rendered-<Preset>.wav`, or `<stamp>-rendered-<Preset> (<render stamp>).wav` for a later Render of the same Preset). Newest Recording first; its Tracks sit together, raw, live, then Renders in the order they were made, and only the first shows the date and time. Files whose names don't follow these patterns are left out. (The first versions showed one line per Recording with Raw and Changed buttons; M asked for one line per file.)
 - **When it updates:** at start, when a Recording is finished (it is then chosen), after a delete, when the Recording Folder changes, and on *Refresh*.
-- **Choose** a Recording with a click; double-click plays it at once.
-- **Play / Stop** (or Space): plays the chosen Recording from the position bar. Stop leaves the bar where it was; Play goes on from there. At the end of the file the bar goes back to the start.
-- **Raw / Changed:** which file plays. Switching while it plays loads the other file at the same moment, so the two can be compared. A missing file's button is greyed out.
+- **Choose** a Track with a click; double-click plays it at once. When a Recording is finished, its live Track is chosen.
+- **Play / Stop** (or Space): plays the chosen Track from the position bar. Stop leaves the bar where it was; Play goes on from there. At the end of the file the bar goes back to the start.
 - **Position bar:** shows where it is and how long it is; dragging jumps there.
+- **Volume** (`playback_db`, -40 to +12 dB, default 0): how loud Recordings play, without changing the files. It glides over one buffer, so moving it never clicks. A meter beside it shows the level after the volume.
 - **Listen is muted while a Recording plays,** so the live voice isn't heard over it. The live voice still runs and still records.
-- **Delete…** removes both files of the chosen Recording, after asking. Not while it plays.
+- **Delete…** removes the chosen Track's file (and a Render's settings file), after asking. The Recording's other Tracks stay. Not while it plays.
 - The file is read whole into memory and played on the output, resampled if its rate differs from the output's. A file that can't be read gives a message on the status line and the list is read again.
 - **No output device:** Play is greyed out and says why.
 - Changing the sound devices stops playback.
@@ -158,7 +158,7 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 
 ### 5.9 Sound devices
 
-- **Settings** chooses the microphone and the output (or the system's defaults), the sample rate (44.1 or 48 kHz), the buffer (128 to 1024, which sets the delay and the safety margin), and the Voice Engine. It shows the delay from mouth to ear, how many dropouts happened, and the Cushion.
+- **Sound devices box,** at the top of the controls, always visible: *In* (the microphone or sound interface) and *Out* (headphones or speakers), each "System default" or a named device; the buffer (128 to 1024, which sets the delay and the safety margin); the sample rate (44.1 or 48 kHz); and a line with the delay from mouth to ear, the dropouts (late and lost) and the Cushion. All are remembered. (The first versions hid these in Settings; M asked for them in the main window.) Settings keeps the Voice Engine and the Recording format and folder.
 - A chosen device that isn't there falls back to the default. A device that is unplugged makes the app open again what is there; one that appears is used when nothing was open.
 - **No microphone:** Record is disabled and says why; the status line names the problem.
 - **No output:** listening is impossible, recording still works.
@@ -169,7 +169,7 @@ The *Recordings* box, under *Listen and record*, plays back what the app recorde
 ### 5.10 Panel
 
 - Left: the Preset list, grouped *Male voices*, *Female voices*, *Other voices*, with a search field. User Presets carry a dot.
-- Middle, top to bottom: *Microphone*, *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
+- Middle, top to bottom: *Sound devices*, *Microphone*, *Your voice*, the chosen Preset's knobs and buttons, *Listen and record*, *Recordings*. It scrolls when the window is short.
 - Right: the Guide (5.11). A status line at the bottom.
 - Knobs work as in Synthia: drag, Shift for fine steps, double-click for the default, right-click to type a value. Every knob explains itself in its tooltip.
 - **Text size:** A− and A+ change it a point at a time (8 to 32), the number goes back to 16. Ctrl −, Ctrl + and Ctrl 0 do the same.
@@ -218,7 +218,7 @@ The rules the audio path follows, so the sound never stutters, clicks or drifts:
 
 Every file is written to a temporary file first and then renamed, so a crash never leaves half a file. Recordings, the app's only saved files in the sense of exports, lead with the timestamp. Preset files are named after the Preset, because the user picks them by name (see Decided here).
 
-**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
+**ui.json fields:** `version` (1), `font_size` (points), `theme` (`dark` or `light`), `window_width`, `window_height` (pixels), `input_device`, `output_device` (empty for the default), `sample_rate` (Hz), `buffer_size` (samples), `own_voice` (`lower` or `higher`), `learn_pitch`, `own_pitch_hz`, `monitor`, `monitor_db`, `playback_db`, `recording_dir`, `recording_bits`, `preset`, `voice` (the Voice Settings in use, edits included, with the Preset field names), `mic_gain_db`, `auto_level`, `gate_db`, `voice_engine` (`grains` or `spectral`), `seen_headphone_hint`, `show_guide`. Missing or invalid fields get their defaults; values out of range are clamped.
 
 **Preset file fields:** `version` (1), `name`, `group` (`male`, `female` or `other`), `description`, and the fields in 5.5. Numbers are stored with two decimals.
 
@@ -230,14 +230,14 @@ The app writes no log files. Problems go to the status line, and the few that ha
 
 `ctest --test-dir build` runs them all. They need no sound card and no display.
 
-- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; Own Pitch follows and ignores octave jumps; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
+- **DSP:** FFT round trip and bins; biquad gains; YIN on a sine and a vowel, nothing on silence or too little sound; the Own Pitch is the median of what was heard, unmoved by phrase starts and octave errors, and follows a new voice within half a minute; the Grains engine keeps sound at ratio 1, moves pitch by 0.75, 1.5 and 1.75, keeps the third Formant when only pitch moves, moves it by 1.2 and 0.85 when asked, keeps silence silent, lets noise through at its own level, aligns marks to the cycle, and reads its Hann table right; the Spectral engine moves pitch and Formants; both engines through the Voice Chain hit the target pitch with the same delay; Voice Chain with blocks of odd sizes, learning, Start over, Compare (after the gain, late only by the Limiter's 1 ms); a voice counts as stopped only after three missed pitch readings; knob moves glide without jumps; soft limit; Gate (2 dB per dB, at most 40 dB); clamping and NaN.
 - **Microphone:** Auto Level rises 3 dB/s, falls 12 dB/s, holds in silence and stays in range; a quiet voice is brought up more than 12 dB; with 24 dB of gain the Limiter keeps every peak under the ceiling; the Limiter glides its gain down before a peak instead of stepping (fails on an instant-attack limiter); a full-scale microphone is reported as clipping; settings are clamped.
 - **Presets:** 20 male and 20 female, all valid and believable (ranges in 5.5); round trip; broken files reported; User Preset hides and returns the Factory one; delete; names with slashes; unique names; missing folders.
 - **Recording:** WAV round trip in each format; never overwrite; bad files; file names; both files lined up; finished after the audio stops; a folder that can't be made.
-- **Playback:** Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
+- **Playback:** Track names read back (raw, live, rendered, a later Render with its time, Preset names with hyphens and brackets), odd names left out; sorted newest Recording first, then raw, live and Renders in order; one file deleted at a time, a Render with its settings file; the volume glides over a buffer and the meter shows the level after it; Recording file names read back, odd names left out; grouped newest first with a missing half; the other file used when one is missing; scanning a folder and a missing one; the length from the header alone; deleting both files; the Player plays to its end in both channels, starts where asked, seeks, follows another rate, stops, and frees a replaced clip only after the audio thread moved on; the Engine mutes Listen while a Recording plays.
 - **Engine:** silent until Listen, then the Changed Voice in both channels; Listen fades in over a buffer; dropout counted; overrun counted without blocking; delay kept short; recording without an output device; a microphone that sends in bursts of 1 to 8 blocks loses no sample from the raw Recording, leaves no gap in the changed one, and Listen never jumps by more than a sine's own step (fails on the first versions, which dropped input and cut to silence); the Cushion grows after a dropout and stays at most 100 ms.
 - **Settings:** round trip, including the microphone settings and the Voice Engine; a missing preset name means the default; clamping; junk gives defaults; text size limits; Own Pitch from the Voice Type.
-- **Panel:** draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
+- **Panel:** the Sound devices box is in the main window; draws headless in both themes, with dialogs open, with and without Presets, with the Guide open and folded, in a narrow window, with and without Recordings, playing, and with the delete dialog open; edited detection; the control sent to the audio thread; texts.
 - **Guide:** every section has a title and text; every knob, button and term a beginner needs is mentioned; Start here is open at first.
 - **Not tested automatically:** a real microphone, real devices coming and going, listening quality by ear, the Guix build.
 
@@ -298,6 +298,9 @@ None right now.
 - **Compare:** passing the microphone through unchanged, to hear the difference.
 - **Cushion:** Changed Voice held back before it is heard, so a microphone that sends in bursts doesn't make Listen stutter (5.9).
 - **Dropout:** a moment where Listen pauses because sound didn't arrive in time (an underrun), or where microphone sound was thrown away because nothing took it (an overrun). Recordings are not cut by underruns.
+- **Pitch Histogram:** how long each pitch was heard lately, in quarter-semitone steps; Learn My Pitch takes its median (5.4).
+- **Track:** one playable file of a Recording: Raw, Live or Render (5.7).
+- **Sound devices box:** the box at the top of the controls that chooses In, Out, buffer and rate (5.9).
 - **Factory Preset:** a Preset that comes with the app; read-only.
 - **Formant:** a resonance of the throat and mouth; where they lie tells a listener how big the speaker is.
 - **Formant Ratio:** how far the Shifter moves the Formants: Formant Scale ÷ Own Formant Scale.

@@ -29,6 +29,7 @@ struct UiPrefs {
     float ownPitchHz = 120.f;     // the learned Own Pitch, kept for the next start
     bool monitor = false;         // hear the Changed Voice; off at first, so speakers can't howl
     float monitorDb = 0.f;
+    float playbackDb = 0.f;  // how loud Recordings play, in dB
     std::string recordingDir;     // empty: defaultRecordingDir()
     int recordingBits = 24;
     std::string presetName = "Everyday Man";  // the Preset last chosen

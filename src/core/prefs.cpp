@@ -65,6 +65,7 @@ UiPrefs sanitizePrefs(UiPrefs p) {
     p.bufferSize = buffer;
     p.ownPitchHz = std::isfinite(p.ownPitchHz) ? std::clamp(p.ownPitchHz, kPitchRange.min, kPitchRange.max) : 120.f;
     p.monitorDb = std::isfinite(p.monitorDb) ? std::clamp(p.monitorDb, -40.f, 6.f) : 0.f;
+    p.playbackDb = std::isfinite(p.playbackDb) ? std::clamp(p.playbackDb, -40.f, 12.f) : 0.f;
     p.recordingBits = nearestBits(p.recordingBits);
     p.voice = clampVoice(p.voice);
     p.mic = clampMic(p.mic);
@@ -94,6 +95,7 @@ UiPrefs parseUiPrefs(const std::string& jsonText) {
     p.ownPitchHz = readFloat(j, "own_pitch_hz", typicalVoice(p.voiceType).pitchHz);
     p.monitor = readBool(j, "monitor", d.monitor);
     p.monitorDb = readFloat(j, "monitor_db", d.monitorDb);
+    p.playbackDb = readFloat(j, "playback_db", d.playbackDb);
     p.recordingDir = readText(j, "recording_dir");
     p.recordingBits = readInt(j, "recording_bits", d.recordingBits);
     p.presetName = j.contains("preset") ? readText(j, "preset") : d.presetName;
@@ -123,6 +125,7 @@ std::string dumpUiPrefs(const UiPrefs& prefs) {
                     {"own_pitch_hz", p.ownPitchHz},
                     {"monitor", p.monitor},
                     {"monitor_db", p.monitorDb},
+                    {"playback_db", p.playbackDb},
                     {"recording_dir", p.recordingDir},
                     {"recording_bits", p.recordingBits},
                     {"preset", p.presetName},

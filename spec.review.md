@@ -1,5 +1,11 @@
 # Spec review log
 
+## v0.5, second change (2026-12-25)
+
+- **What:** a Sound devices box in the main window (In, Out, buffer, rate, delay, dropouts, Cushion) instead of Settings (5.9, 5.10); a playback Volume with a meter (5.7, `playback_db`); Learn My Pitch takes the median of a Pitch Histogram instead of a running average (5.4).
+- **Also:** the Recordings list shows one line per file (Track: Raw, Live, Render) instead of one per Recording with Raw and Changed buttons (5.7); Delete removes one file.
+- **Why:** M asked for playback volume, for the devices in the main window, and to "get rid of the raw and changed, just list each track". M's USB recordings showed the running average chasing the high start of each phrase, so Older Man came out at 103 Hz instead of 108.
+
 ## v0.5 (2026-12-25)
 
 - **What:** the engine now runs and records all microphone sound and keeps the Changed Voice in a queue with a growing Cushion (5.9, 5.13); the Limiter looks ahead 1 ms and glides instead of stepping, with a 150 ms release (5.2); Auto Level aims at -24 dBFS, at most +18 dB (5.2); a voice counts as stopped after three missed pitch readings (5.3); latency is 46 ms; new tests for a bursty microphone and for the Limiter's gain.

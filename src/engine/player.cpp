@@ -65,6 +65,10 @@ void Player::mix(float* stereo, int frames, float outputRate) {
         const double step = static_cast<double>(c->sampleRate) / outputRate;
         const double jump = seekTo_.exchange(-1.0);
         double at = jump >= 0.0 ? jump * c->sampleRate : at_.load(std::memory_order_relaxed);
+        // Ramp the volume over the block, so moving its slider never clicks.
+        const float from = heardVolume_, to = volume_.load(std::memory_order_relaxed);
+        heardVolume_ = to;
+        float peak = 0.f;
         for (int i = 0; i < frames; ++i) {
             const std::size_t whole = static_cast<std::size_t>(at);
             if (whole + 1 >= s.size()) {
@@ -72,12 +76,17 @@ void Player::mix(float* stereo, int frames, float outputRate) {
                 at = static_cast<double>(s.size());
                 break;
             }
-            const float y = cubicAt(s, whole, static_cast<float>(at - static_cast<double>(whole)));
+            const float gain = from + (to - from) * static_cast<float>(i + 1) / static_cast<float>(frames);
+            const float y = gain * cubicAt(s, whole, static_cast<float>(at - static_cast<double>(whole)));
+            peak = std::max(peak, std::fabs(y));
             stereo[2 * i] += y;
             stereo[2 * i + 1] += y;
             at += step;
         }
         at_.store(at, std::memory_order_relaxed);
+        peak_.store(std::max(peak, 0.9f * peak_.load(std::memory_order_relaxed)), std::memory_order_relaxed);
+    } else {
+        peak_.store(0.9f * peak_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
     blocks_.fetch_add(1, std::memory_order_release);
 }

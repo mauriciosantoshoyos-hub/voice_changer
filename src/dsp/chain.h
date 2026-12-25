@@ -2,6 +2,7 @@
 #pragma once
 
 #include "dsp/biquad.h"
+#include "dsp/pitch.h"
 #include "dsp/shifter.h"
 #include "dsp/spectral.h"
 #include "dsp/voice.h"
@@ -99,7 +100,8 @@ struct ChainState {
     float coeffsWarmth = 1e9f, coeffsPresence = 1e9f, coeffsAir = 1e9f;  // the values the coefficients are for
     float micGain = 1.f;           // Mic Gain as a factor, gliding
     float bypassMix = 0.f;         // 0 changed, 1 Compare; crossfades over 10 ms
-    float learnedPitch = 120.f, voicedSeconds = 0.f;
+    float learnedPitch = 120.f;
+    PitchHistogram heardPitches{};  // what Learn My Pitch has heard lately
     int learnReset = 0;
     bool learnedValid = false;
     std::vector<float> block, shifted, spectralOut;  // scratch for one block

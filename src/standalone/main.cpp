@@ -103,25 +103,24 @@ void toggleRecording(PanelState& panel, Recorder& recorder, const Engine& engine
     if (const auto e = recorder.start(files, static_cast<int>(engine.sampleRate()), panel.prefs.recordingBits)) say(panel, describe(*e));
 }
 
-/// Read the Recordings in the folder, newest first, and keep the chosen one chosen if it is still there.
+/// Read the Tracks in the folder, newest first, and keep the chosen one chosen if it is still there.
 void rescanTakes(PanelState& panel) {
-    panel.takes.clear();
-    for (const Take& t : scanTakes(recordingDir(panel.prefs))) {
-        const Result<WavInfo> info = readWavInfo(takeFile(t, TakeSide::Raw));
-        panel.takes.push_back({t, valueOf(info) ? valueOf(info)->seconds() : 0.0});
+    panel.tracks.clear();
+    for (const Track& t : scanTracks(recordingDir(panel.prefs))) {
+        const Result<WavInfo> info = readWavInfo(t.file);
+        panel.tracks.push_back({t, valueOf(info) ? valueOf(info)->seconds() : 0.0});
     }
-    if (!findTake(panel.takes, panel.chosenTake)) {
-        panel.chosenTake = panel.takes.empty() ? std::string{} : panel.takes.front().take.timestamp;
+    if (!findTrack(panel.tracks, panel.chosenTrack)) {
+        panel.chosenTrack = panel.tracks.empty() ? std::string{} : panel.tracks.front().track.file.string();
         panel.cursorSeconds = 0.0;
     }
 }
 
-/// Start the chosen Recording at `seconds`, from the side the panel shows. Says why when it can't.
-void playTake(PanelState& panel, Player& player, double seconds) {
-    const TakeRow* row = findTake(panel.takes, panel.chosenTake);
+/// Start the chosen Track at `seconds`. Says why when it can't.
+void playTrack(PanelState& panel, Player& player, double seconds) {
+    const TrackRow* row = findTrack(panel.tracks, panel.chosenTrack);
     if (!row) return;
-    const std::filesystem::path file = takeFile(row->take, panel.side);
-    Result<MonoSound> sound = readWav(file);
+    Result<MonoSound> sound = readWav(row->track.file);
     if (const Error* e = errorOf(sound)) {
         say(panel, describe(*e));
         panel.requests.rescanTakes = true;
@@ -134,11 +133,10 @@ void playTake(PanelState& panel, Player& player, double seconds) {
 /// Do what the panel asked about playback.
 void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
     PanelRequests& r = panel.requests;
-    if (r.deleteTake) {
+    if (r.deleteTrack) {
         player.stop();
-        const Result<int> done = deleteTake(*r.deleteTake);
-        if (const Error* e = errorOf(done)) say(panel, describe(*e));
-        else say(panel, "Deleted the recording from " + takeTitle(r.deleteTake->timestamp));
+        if (const auto e = deleteTrack(*r.deleteTrack)) say(panel, describe(*e));
+        else say(panel, "Deleted \u201C" + trackLabel(*r.deleteTrack) + "\u201D from " + takeTitle(r.deleteTrack->timestamp));
         r.rescanTakes = true;
     }
     if (r.rescanTakes) rescanTakes(panel);
@@ -147,10 +145,9 @@ void handlePlayback(PanelState& panel, Player& player, bool wasPlaying) {
             panel.cursorSeconds = player.position();
             player.stop();
         } else {
-            playTake(panel, player, panel.cursorSeconds);
+            playTrack(panel, player, panel.cursorSeconds);
         }
     }
-    if (r.switchSide && player.playing()) playTake(panel, player, player.position());
     if (r.seekTo && player.playing()) player.seek(*r.seekTo);
     // At the end of the file, the bar goes back to the start.
     if (wasPlaying && !player.playing() && !r.togglePlay) panel.cursorSeconds = 0.0;
@@ -275,6 +272,7 @@ int run(const std::string& presetName) {
             sentAny = true;
         }
         engine.setMonitor(panel.prefs.monitor, dbToGain(panel.prefs.monitorDb));
+        engine.player().setVolume(dbToGain(panel.prefs.playbackDb));
         if (!audio.hasOutput()) engine.pump();
 
         host.meters = engine.meters();
@@ -296,13 +294,19 @@ int run(const std::string& presetName) {
         }
         if (recorderSpoke) {
             rescanTakes(panel);
-            if (!panel.takes.empty()) panel.chosenTake = panel.takes.front().take.timestamp;
+            // Choose the new Recording's changed file: that is what one wants to hear first.
+            const auto live = std::find_if(panel.tracks.begin(), panel.tracks.end(), [&](const TrackRow& row) {
+                return row.track.timestamp == panel.tracks.front().track.timestamp && row.track.kind == TrackKind::Live;
+            });
+            if (live != panel.tracks.end()) panel.chosenTrack = live->track.file.string();
+            else if (!panel.tracks.empty()) panel.chosenTrack = panel.tracks.front().track.file.string();
         }
         engine.player().collect(!audio.hasOutput());
         wasPlaying = engine.player().playing();
         host.playing = wasPlaying;
         host.playSeconds = engine.player().position();
         host.playLength = engine.player().length();
+        host.playbackPeak = engine.player().peak();
         applied = panel.prefs;
 
         ImGui_ImplOpenGL3_NewFrame();

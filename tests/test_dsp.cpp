@@ -57,14 +57,22 @@ TEST_CASE("pitch: finds a sine and a vowel, and nothing in silence") {
     CHECK_FALSE(detectPitch(std::span<const float>(s).first(10), rate, scratch));  // too short
 }
 
-TEST_CASE("pitch: the Own Pitch follows a voice slowly and ignores octave jumps") {
-    float own = 120.f;
-    for (int i = 0; i < 4000; ++i) own = followOwnPitch(own, 200.f, 0.005f, 4.f);  // twenty seconds of speech
-    CHECK(own == doctest::Approx(200.f).epsilon(0.03));
-    const float before = own;
-    own = followOwnPitch(own, 400.f, 0.005f, 4.f);
-    CHECK(own / before < std::exp2(1.f / 24.f) + 1e-4f);
-    CHECK(followOwnPitch(150.f, 0.f, 0.005f, 4.f) == 150.f);
+TEST_CASE("pitch: the Own Pitch is the median of what was heard, so phrase starts and octave errors don't pull it") {
+    PitchHistogram h{};
+    CHECK(histogramMedianHz(h, 0.5f) == 0.f);  // nothing heard yet
+    // A voice around 110 Hz whose phrases start high, with an octave error now and then.
+    for (int i = 0; i < 400; ++i) {
+        const float hz = i % 10 == 0 ? 220.f : i % 4 == 0 ? 140.f : 108.f + static_cast<float>(i % 5);
+        h = withPitchReading(h, hz, 0.005f, 30.f);
+    }
+    CHECK(histogramMedianHz(h, 0.5f) == doctest::Approx(110.f).epsilon(0.03));
+    CHECK(histogramMedianHz(h, 5.f) == 0.f);  // two seconds is not yet five
+    // Half a minute of a new voice takes over.
+    for (int i = 0; i < 12000; ++i) h = withPitchReading(h, 200.f, 0.005f, 30.f);
+    CHECK(histogramMedianHz(h, 0.5f) == doctest::Approx(200.f).epsilon(0.02));
+    // No pitch only fades it.
+    const PitchHistogram faded = withPitchReading(h, 0.f, 1.f, 30.f);
+    CHECK(histogramMedianHz(faded, 0.5f) == doctest::Approx(200.f).epsilon(0.02));
 }
 
 TEST_CASE("voice: control follows the Target Voice and the Own Voice") {

@@ -153,6 +153,52 @@ void drawPresetList(PanelState& state, const Style& s) {
     (void)s;
 }
 
+void drawDevices(PanelState& state, const HostInfo& host, const Style& s) {
+    ui::beginCard(s, "devices", "Sound devices", CardKind::Source, 0.f);
+    UiPrefs& p = state.prefs;
+    const float comboW = std::max(8.f * s.px, 0.5f * (ImGui::GetContentRegionAvail().x - 4.5f * s.px));
+    const auto device = [&](const char* label, const char* id, std::string& chosen, const std::vector<std::string>& names) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(comboW);
+        if (ImGui::BeginCombo(id, chosen.empty() ? "System default" : chosen.c_str())) {
+            if (ImGui::Selectable("System default", chosen.empty())) chosen.clear();
+            for (const std::string& n : names)
+                if (ImGui::Selectable(n.c_str(), n == chosen)) chosen = n;
+            ImGui::EndCombo();
+        }
+    };
+    device("In", "##input", p.inputDevice, host.inputs);
+    ui::hint("The microphone, or the sound interface it is plugged into.");
+    ImGui::SameLine();
+    device("Out", "##output", p.outputDevice, host.outputs);
+    ui::hint("Headphones or speakers: where Listen and the Recordings play.");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Buffer");
+    for (const int size : {128, 256, 512, 1024}) {
+        ImGui::SameLine(0, size == 128 ? -1.f : 0.f);
+        if (ui::button(s, std::to_string(size).c_str(), p.bufferSize == size)) p.bufferSize = size;
+    }
+    ui::hint("Smaller buffers answer sooner but may crackle on a busy computer. 256 is a good start.");
+    ImGui::SameLine();
+    ImGui::TextUnformatted("Rate");
+    for (const int rate : {44100, 48000}) {
+        ImGui::SameLine(0, rate == 44100 ? -1.f : 0.f);
+        if (ui::button(s, format("%.1f kHz", rate / 1000.0).c_str(), p.sampleRate == rate)) p.sampleRate = rate;
+    }
+    ui::hint("The sample rate both devices run at, and the Recordings are saved at.");
+    ImGui::TextDisabled("Delay %.0f ms \u00B7 dropouts %d late, %d lost \u00B7 cushion %.0f ms",
+                        static_cast<double>(host.meters.latencyMs), host.meters.dropouts, host.meters.overruns,
+                        static_cast<double>(host.meters.cushionMs));
+    ui::hint("Delay: from your mouth to your ears. Late: the microphone's sound came late, so Listen paused (the "
+             "Recordings keep everything). Lost: sound was thrown away because nothing took it. Cushion: changed "
+             "sound held back so a microphone that sends in bursts doesn't make Listen stutter; it grows after each "
+             "dropout, up to 100 ms, and shrinks again when all is well. If the numbers keep growing, choose a "
+             "bigger buffer.");
+    ui::endCard();
+}
+
 void drawMicrophone(PanelState& state, const HostInfo& host, const Style& s) {
     ui::beginCard(s, "mic", "Microphone", CardKind::Level, 0.f);
     MicSettings& m = state.prefs.mic;
@@ -374,7 +420,7 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
     if (ImGui::GetTime() < state.glitchShownUntil) {
         ImGui::PushStyleColor(ImGuiCol_Text, s.theme.record);
         ImGui::TextWrapped("Listen paused for a moment: the microphone was late. Recordings keep everything. If it "
-                           "happens often, a bigger buffer in Settings may help.");
+                           "happens often, a bigger buffer under Sound devices may help.");
         ImGui::PopStyleColor();
     }
 
@@ -388,7 +434,7 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
         state.requests.toggleRecording = true;
     ImGui::EndDisabled();
     ui::hint(host.hasInput ? "Record the microphone and the Changed Voice to two WAV files at once (Ctrl R)."
-                           : "There is no microphone to record from. Choose one in Settings.");
+                           : "There is no microphone to record from. Choose one under Sound devices.");
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     if (host.recording) {
@@ -406,22 +452,28 @@ void drawListenAndRecord(PanelState& state, const HostInfo& host, const Style& s
 
 void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     ui::beginCard(s, "recordings", "Recordings", CardKind::Level, 0.f);
-    if (state.takes.empty()) {
+    if (state.tracks.empty()) {
         ImGui::TextDisabled("No recordings yet. Press Record above, then they show up here.");
         if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
         ui::endCard();
         return;
     }
-    const float rows = static_cast<float>(std::min<std::size_t>(state.takes.size(), 6));
-    ImGui::BeginChild("takes", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y),
+    const float rows = static_cast<float>(std::min<std::size_t>(state.tracks.size(), 8));
+    ImGui::BeginChild("tracks", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y),
                       ImGuiChildFlags_FrameStyle);
-    for (const TakeRow& row : state.takes) {
-        const Take& t = row.take;
-        const bool chosen = t.timestamp == state.chosenTake;
-        ImGui::PushID(t.timestamp.c_str());
-        if (ImGui::Selectable(takeTitle(t.timestamp).c_str(), chosen, ImGuiSelectableFlags_AllowDoubleClick)) {
+    std::string lastStamp;
+    for (const TrackRow& row : state.tracks) {
+        const Track& t = row.track;
+        const std::string file = t.file.string();
+        const bool chosen = file == state.chosenTrack;
+        ImGui::PushID(file.c_str());
+        // The Recording's time on its first Track only, so the files of one Recording read as a group.
+        const std::string when = t.timestamp == lastStamp ? std::string{} : takeTitle(t.timestamp);
+        lastStamp = t.timestamp;
+        if (ImGui::Selectable(when.empty() ? "##track" : when.c_str(), chosen,
+                              ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_SpanAllColumns)) {
             if (!chosen) {
-                state.chosenTake = t.timestamp;
+                state.chosenTrack = file;
                 state.cursorSeconds = 0.0;
                 if (host.playing) state.requests.togglePlay = true;  // stop the one that played
             }
@@ -429,43 +481,30 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
         }
         const float x = ImGui::GetItemRectMin().x - ImGui::GetWindowPos().x;
         ImGui::SameLine(x + 11.f * s.px);
-        ImGui::TextUnformatted(t.preset.empty() ? "(raw only)" : t.preset.c_str());
-        ImGui::SameLine(std::max(x + 22.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
+        if (t.kind == TrackKind::Raw) ImGui::TextDisabled("%s", trackLabel(t).c_str());
+        else ImGui::TextUnformatted(trackLabel(t).c_str());
+        ImGui::SameLine(std::max(x + 24.f * s.px, ImGui::GetContentRegionMax().x - 3.f * s.px));
         ImGui::TextDisabled("%s", clockText(row.seconds).c_str());
         ImGui::PopID();
     }
     ImGui::EndChild();
 
-    const TakeRow* row = findTake(state.takes, state.chosenTake);
+    const TrackRow* row = findTrack(state.tracks, state.chosenTrack);
     ImGui::BeginDisabled(!row || !host.hasOutput);
     if (ui::button(s, host.playing ? "\u25A0  Stop" : "\u25B6  Play", host.playing, ImVec2(6.f * s.px, 0))) state.requests.togglePlay = true;
     ImGui::EndDisabled();
-    ui::hint(!host.hasOutput ? "There is nothing to play on. Choose headphones or speakers in Settings."
-                             : "Play the chosen recording from the bar's position (Space). Listen is muted while it plays.");
-    ImGui::SameLine();
-    const auto sideButton = [&](const char* label, TakeSide side, const std::filesystem::path& file) {
-        ImGui::BeginDisabled(!row || file.empty());
-        if (ui::button(s, label, state.side == side) && state.side != side) {
-            state.side = side;
-            if (host.playing) state.requests.switchSide = true;
-        }
-        ImGui::EndDisabled();
-    };
-    sideButton("Raw", TakeSide::Raw, row ? row->take.raw : std::filesystem::path{});
-    ui::hint("Your microphone as it was.");
-    ImGui::SameLine(0, 0);
-    sideButton("Changed", TakeSide::Changed, row ? row->take.changed : std::filesystem::path{});
-    ui::hint("The changed voice. Switching while it plays keeps the place, so you can compare.");
-    const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
-    const double at = host.playing ? host.playSeconds : state.cursorSeconds;
+    ui::hint(!host.hasOutput ? "There is nothing to play on. Choose headphones or speakers under Sound devices."
+                             : "Play the chosen track from the bar's position (Space). Listen is muted while it plays.");
     ImGui::SameLine();
     ImGui::BeginDisabled(!row || host.playing);
-    if (ui::litButton("Delete\u2026", row && !host.playing, s.theme.danger, s.theme.onDanger)) state.askDeleteTake = true;
+    if (ui::litButton("Delete\u2026", row && !host.playing, s.theme.danger, s.theme.onDanger)) state.askDeleteTrack = true;
     ImGui::EndDisabled();
-    ui::hint("Delete both files of the chosen recording. It asks first.");
+    ui::hint("Delete the chosen track's file. It asks first. The other files of the recording stay.");
     ImGui::SameLine();
     if (ui::button(s, "Refresh")) state.requests.rescanTakes = true;
     ui::hint("Look for recordings again, for example after you moved files in the folder.");
+    const double length = host.playing ? host.playLength : (row ? row->seconds : 0.0);
+    const double at = host.playing ? host.playSeconds : state.cursorSeconds;
     float position = static_cast<float>(at);
     const std::string label = clockText(at) + " / " + clockText(length);
     ImGui::SetNextItemWidth(-1.f);
@@ -476,18 +515,26 @@ void drawRecordings(PanelState& state, const HostInfo& host, const Style& s) {
     }
     ImGui::EndDisabled();
     ui::hint("Drag to jump to another place.");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Volume");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(8.f * s.px);
+    ImGui::SliderFloat("##playbackdb", &state.prefs.playbackDb, -40.f, 12.f, "%+.0f dB");
+    ui::hint("How loud recordings play. It doesn't change the files. Ctrl-click to type a number.");
+    // The meter's label and bar line up with the Voice meter above, so it gets a line of its own.
+    ui::meter(s, "Playing", host.playbackPeak, std::max(6.f * s.px, ImGui::GetContentRegionAvail().x - 16.f * s.px));
     ui::endCard();
 }
 
-void drawDeleteTake(PanelState& state, const Style& s) {
-    if (state.askDeleteTake) ImGui::OpenPopup("Delete recording");
-    state.askDeleteTake = false;
-    if (!ImGui::BeginPopupModal("Delete recording", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    const TakeRow* row = findTake(state.takes, state.chosenTake);
-    ImGui::Text("Delete the recording from %s, both the raw and the changed file?", takeTitle(state.chosenTake).c_str());
-    ImGui::TextUnformatted("This can't be undone.");
+void drawDeleteTrack(PanelState& state, const Style& s) {
+    if (state.askDeleteTrack) ImGui::OpenPopup("Delete track");
+    state.askDeleteTrack = false;
+    if (!ImGui::BeginPopupModal("Delete track", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const TrackRow* row = findTrack(state.tracks, state.chosenTrack);
+    if (row) ImGui::Text("Delete \u201C%s\u201D from %s?", trackLabel(row->track).c_str(), takeTitle(row->track.timestamp).c_str());
+    ImGui::TextUnformatted("This deletes its file and can't be undone. The recording's other files stay.");
     if (ui::litButton("Delete", true, s.theme.danger, s.theme.onDanger)) {
-        if (row) state.requests.deleteTake = row->take;
+        if (row) state.requests.deleteTrack = row->track;
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
@@ -501,38 +548,7 @@ void drawSettings(PanelState& state, const HostInfo& host, const Style& s) {
     ImGui::SetNextWindowSize(ImVec2(30.f * s.px, 0));
     if (!ImGui::BeginPopupModal("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     UiPrefs& p = state.prefs;
-    const auto device = [&](const char* label, const char* id, std::string& chosen, const std::vector<std::string>& names) {
-        ImGui::TextUnformatted(label);
-        ImGui::SetNextItemWidth(28.f * s.px);
-        if (ImGui::BeginCombo(id, chosen.empty() ? "The system's default" : chosen.c_str())) {
-            if (ImGui::Selectable("The system's default", chosen.empty())) chosen.clear();
-            for (const std::string& n : names)
-                if (ImGui::Selectable(n.c_str(), n == chosen)) chosen = n;
-            ImGui::EndCombo();
-        }
-    };
-    device("Microphone", "##input", p.inputDevice, host.inputs);
-    device("Headphones or speakers", "##output", p.outputDevice, host.outputs);
-    ImGui::TextDisabled("%s", host.audioStatus.c_str());
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Sample rate");
-    for (const int rate : {44100, 48000}) {
-        ImGui::SameLine();
-        if (ui::button(s, format("%.1f kHz", rate / 1000.0).c_str(), p.sampleRate == rate)) p.sampleRate = rate;
-    }
-    ImGui::TextUnformatted("Buffer");
-    for (const int size : {128, 256, 512, 1024}) {
-        ImGui::SameLine();
-        if (ui::button(s, std::to_string(size).c_str(), p.bufferSize == size)) p.bufferSize = size;
-    }
-    ui::hint("Smaller buffers answer sooner but may crackle on a busy computer.");
-    ImGui::TextDisabled("Delay from mouth to ear: about %.0f ms", static_cast<double>(host.meters.latencyMs));
-    ImGui::TextDisabled("Dropouts so far: %d late from the microphone, %d thrown away", host.meters.dropouts, host.meters.overruns);
-    ImGui::TextDisabled("Cushion against a late microphone: %.0f ms", static_cast<double>(host.meters.cushionMs));
-    ui::hint("Changed sound held back so a microphone that sends in bursts, like a Bluetooth headset, doesn't "
-             "make Listen stutter. It grows after each dropout, up to 100 ms, and shrinks again when all is well.");
-    ui::hint("A dropout is a moment of silence because the computer was too busy. If the numbers keep growing, "
-             "choose a bigger buffer.");
+    ImGui::TextDisabled("Microphone, output, buffer and rate are in the Sound devices box.");
     ImGui::Separator();
     ImGui::TextUnformatted("Voice engine");
     ImGui::SameLine();
@@ -703,14 +719,14 @@ void handleKeys(PanelState& state) {
 void handlePlayKey(PanelState& state) {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || io.KeyCtrl || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return;
-    if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !state.chosenTake.empty()) state.requests.togglePlay = true;
+    if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !state.chosenTrack.empty()) state.requests.togglePlay = true;
 }
 
 }  // namespace
 
-const TakeRow* findTake(const std::vector<TakeRow>& rows, const std::string& timestamp) {
-    for (const TakeRow& r : rows)
-        if (r.take.timestamp == timestamp) return &r;
+const TrackRow* findTrack(const std::vector<TrackRow>& rows, const std::string& file) {
+    for (const TrackRow& r : rows)
+        if (r.track.file.string() == file) return &r;
     return nullptr;
 }
 
@@ -791,6 +807,7 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     if (!open || besides) {
         const float controlsW = rest - guideW - ImGui::GetStyle().ItemSpacing.x;
         ImGui::BeginChild("right", ImVec2(controlsW, -statusH), ImGuiChildFlags_None);
+        drawDevices(state, host, s);
         drawMicrophone(state, host, s);
         drawOwnVoice(state, host, s);
         drawTargetVoice(state, host, s);
@@ -810,7 +827,7 @@ void drawPanel(PanelState& state, const HostInfo& host, const Theme& theme, cons
     drawSettings(state, host, s);
     drawSaveAs(state, s);
     drawDelete(state, s);
-    drawDeleteTake(state, s);
+    drawDeleteTrack(state, s);
     ImGui::End();
 }
 

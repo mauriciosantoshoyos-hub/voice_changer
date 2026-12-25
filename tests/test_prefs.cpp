@@ -14,6 +14,7 @@ TEST_CASE("prefs: survive being written and read") {
     p.ownPitchHz = 199.f;
     p.monitor = true;
     p.monitorDb = -6.f;
+    p.playbackDb = -9.f;
     p.recordingBits = 16;
     p.presetName = "Narrator";
     p.voice.pitchHz = 98.f;

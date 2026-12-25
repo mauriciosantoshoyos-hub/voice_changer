@@ -30,6 +30,10 @@ public:
     /// @brief Jump to `seconds` in the clip that plays.
     void seek(double seconds);
     bool playing() const { return playing_.load(); }
+    /// @brief Set how loud the clip plays, as a factor. The audio thread glides to it over a block.
+    void setVolume(float gain) { volume_ = gain; }
+    /// @brief The loudest sample the clip gave lately, after the volume, for the panel's meter.
+    float peak() const { return peak_.load(); }
     /// Where playback is, in seconds.
     double position() const;
     /// Length of the clip, in seconds; 0 without one.
@@ -56,8 +60,12 @@ private:
     std::atomic<double> at_{0.0};          // position in the clip's own samples; written by the audio thread
     std::atomic<double> seekTo_{-1.0};     // a jump the main thread asked for, in seconds; -1 for none
     std::atomic<uint64_t> blocks_{0};      // blocks the audio thread has finished
+    std::atomic<float> volume_{1.f};       // main thread's wish
+    std::atomic<float> peak_{0.f};         // audio thread's meter
+    float heardVolume_ = 1.f;              // audio thread: the volume the last block ended with
     std::unique_ptr<MonoSound> current_;   // main thread
     static_assert(std::atomic<double>::is_always_lock_free);
+    static_assert(std::atomic<float>::is_always_lock_free);
     static_assert(std::atomic<uint64_t>::is_always_lock_free);
     static_assert(std::atomic<const MonoSound*>::is_always_lock_free);
     std::vector<Retired> retired_;         // main thread

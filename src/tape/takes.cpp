@@ -3,8 +3,8 @@
 
 #include <algorithm>
 #include <cctype>
-#include <map>
 #include <system_error>
+#include <tuple>
 
 namespace vc {
 namespace fs = std::filesystem;
@@ -26,45 +26,56 @@ bool endsWith(const std::string& s, const std::string& end) {
     return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
 }
 
+/// Split "Narrator (2026-12-25T160102)" into the Preset and the time of the Render; a name without a
+/// timestamp in brackets at its end is all Preset.
+std::pair<std::string, std::string> splitRenderedAt(const std::string& s) {
+    const std::size_t n = s.size();
+    if (n > kStampLength + 3 && s[n - 1] == ')' && s.compare(n - kStampLength - 3, 2, " (") == 0) {
+        const std::string stamp = s.substr(n - kStampLength - 1, kStampLength);
+        if (isStamp(stamp)) return {s.substr(0, n - kStampLength - 3), stamp};
+    }
+    return {s, {}};
+}
+
 }  // namespace
 
-std::optional<TakeFile> parseTakeFile(const std::string& name) {
+std::optional<Track> parseTrack(const fs::path& file) {
+    const std::string name = file.filename().string();
     if (name.size() < kStampLength + 5 || !endsWith(name, ".wav")) return std::nullopt;
     const std::string stamp = name.substr(0, kStampLength);
     if (!isStamp(stamp)) return std::nullopt;
     const std::string rest = name.substr(kStampLength, name.size() - kStampLength - 4);
-    if (rest == "-raw") return TakeFile{stamp, TakeSide::Raw, {}};
-    const std::string changed = "-changed-";
-    if (rest.rfind(changed, 0) == 0 && rest.size() > changed.size()) return TakeFile{stamp, TakeSide::Changed, rest.substr(changed.size())};
+    if (rest == "-raw") return Track{file, stamp, TrackKind::Raw, {}, {}};
+    const std::string changed = "-changed-", rendered = "-rendered-";
+    if (rest.rfind(changed, 0) == 0 && rest.size() > changed.size())
+        return Track{file, stamp, TrackKind::Live, rest.substr(changed.size()), {}};
+    if (rest.rfind(rendered, 0) == 0 && rest.size() > rendered.size()) {
+        const auto [preset, at] = splitRenderedAt(rest.substr(rendered.size()));
+        if (preset.empty()) return std::nullopt;
+        return Track{file, stamp, TrackKind::Rendered, preset, at};
+    }
     return std::nullopt;
 }
 
-std::vector<Take> groupTakes(const std::vector<fs::path>& files) {
-    std::map<std::string, Take> byStamp;
-    for (const fs::path& f : files) {
-        const auto parsed = parseTakeFile(f.filename().string());
-        if (!parsed) continue;
-        Take& t = byStamp[parsed->timestamp];
-        t.timestamp = parsed->timestamp;
-        if (parsed->side == TakeSide::Raw) {
-            t.raw = f;
-        } else {
-            t.changed = f;
-            t.preset = parsed->preset;
-        }
-    }
-    std::vector<Take> out;
-    for (auto it = byStamp.rbegin(); it != byStamp.rend(); ++it) out.push_back(it->second);
+std::vector<Track> sortTracks(const std::vector<fs::path>& files) {
+    std::vector<Track> out;
+    for (const fs::path& f : files)
+        if (const auto t = parseTrack(f)) out.push_back(*t);
+    // Newest Recording first; within one, raw, live, then Renders in the order they were made.
+    std::sort(out.begin(), out.end(), [](const Track& a, const Track& b) {
+        if (a.timestamp != b.timestamp) return a.timestamp > b.timestamp;
+        return std::tie(a.kind, a.renderedAt, a.preset) < std::tie(b.kind, b.renderedAt, b.preset);
+    });
     return out;
 }
 
-std::vector<Take> scanTakes(const fs::path& folder) {
+std::vector<Track> scanTracks(const fs::path& folder) {
     std::error_code ec;
     std::vector<fs::path> files;
     if (!fs::is_directory(folder, ec)) return {};
     for (const auto& entry : fs::directory_iterator(folder, ec))
         if (entry.is_regular_file(ec)) files.push_back(entry.path());
-    return groupTakes(files);
+    return sortTracks(files);
 }
 
 std::string takeTitle(const std::string& s) {
@@ -72,20 +83,29 @@ std::string takeTitle(const std::string& s) {
     return s.substr(0, 10) + " " + s.substr(11, 2) + ":" + s.substr(13, 2) + ":" + s.substr(15, 2);
 }
 
-fs::path takeFile(const Take& take, TakeSide side) {
-    const fs::path& wanted = side == TakeSide::Raw ? take.raw : take.changed;
-    return wanted.empty() ? (side == TakeSide::Raw ? take.changed : take.raw) : wanted;
+std::string trackLabel(const Track& t) {
+    switch (t.kind) {
+        case TrackKind::Raw: return "Raw";
+        case TrackKind::Live: return "Live: " + t.preset;
+        case TrackKind::Rendered:
+            return "Render: " + t.preset + (t.renderedAt.empty() ? "" : " (" + takeTitle(t.renderedAt).substr(11) + ")");
+    }
+    return t.preset;
 }
 
-Result<int> deleteTake(const Take& take) {
-    int count = 0;
-    for (const fs::path& f : {take.raw, take.changed}) {
-        if (f.empty()) continue;
-        std::error_code ec;
-        if (!fs::remove(f, ec) && ec) return Error{ErrorKind::Io, f.string()};
-        if (!ec) ++count;
+fs::path renderSettingsFile(const fs::path& rendered) {
+    fs::path p = rendered;
+    return p.replace_extension(".json");
+}
+
+std::optional<Error> deleteTrack(const Track& track) {
+    std::error_code ec;
+    if (!fs::remove(track.file, ec) && ec) return Error{ErrorKind::Io, track.file.string()};
+    if (track.kind == TrackKind::Rendered) {
+        const fs::path settings = renderSettingsFile(track.file);
+        if (!fs::remove(settings, ec) && ec) return Error{ErrorKind::Io, settings.string()};
     }
-    return count;
+    return std::nullopt;
 }
 
 }  // namespace vc

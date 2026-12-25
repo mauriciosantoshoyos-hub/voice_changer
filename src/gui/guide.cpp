@@ -7,7 +7,8 @@ std::vector<GuideSection> guideSections() {
     return {
         {"Start here",
          {"Six steps to your first changed voice:",
-          "1. Put on headphones. With speakers, the changed voice goes back into the microphone and howls.",
+          "1. Put on headphones. With speakers, the changed voice goes back into the microphone and howls. Under "
+          "Sound devices at the top, choose your microphone (In) and your headphones (Out).",
           "2. Talk normally and watch Level under Microphone. It should move well into the bar but stay out of the "
           "red, and Clip should stay dark. Auto level, on at first, helps with that.",
           "3. Under Your voice, choose Lower if you have a typical man's voice, Higher for a typical woman's.",
@@ -18,6 +19,17 @@ std::vector<GuideSection> guideSections() {
           "Click a heading here to open or close it. The \u00BB at the top right of this Guide, or Guide at the top "
           "of the window, folds it away to a thin strip; the \u00AB on the strip opens it again."},
          true},
+        {"Sound devices",
+         {"The box at the top chooses where the sound comes from and goes to.",
+          "- In: the microphone, or the sound interface it is plugged into. Out: your headphones or speakers.",
+          "- Buffer: how much sound is handled at a time. Smaller answers sooner but may crackle on a busy "
+          "computer. 256 is a good start.",
+          "- Rate: the sample rate both devices run at, and the recordings are saved at. 48 kHz is usual.",
+          "- The grey line shows the delay from your mouth to your ears, and the dropouts: \"late\" means the "
+          "microphone's sound came late, so Listen paused for a moment (recordings keep everything); \"lost\" means "
+          "sound was thrown away. If they keep growing, choose a bigger buffer.",
+          "- A sound interface has its own gain knob. Turn it up until loud words move Level well into the bar; "
+          "the app's Gain can't make up for a very quiet input without bringing up its hiss too."}},
         {"Microphone",
          {"Everything else depends on a clean microphone signal, so start here.",
           "- Level: what the voice changer hears, after Gain and Auto level. Speak so it moves well into the bar and "
@@ -92,13 +104,17 @@ std::vector<GuideSection> guideSections() {
           "- Ctrl R starts and stops recording too.",
           "- Listen doesn't need to be on to record."}},
         {"Playing back recordings",
-         {"The Recordings box lists everything you recorded, newest first, with the voice used and the length.",
-          "- Click a recording to choose it, then press Play (or Space). Double-click plays it at once.",
-          "- Raw and Changed pick which file you hear. Switch while it plays to compare your own voice with the new "
-          "one at the same moment.",
+         {"The Recordings box lists every file you recorded, newest first, each on its own line with its length. "
+          "The files of one recording sit together under its date and time:",
+          "- Raw: your microphone as it was.",
+          "- Live: the voice changed while you recorded.",
+          "- Render: the voice changed afterwards from the raw file.",
+          "- Click a line to choose it, then press Play (or Space). Double-click plays it at once.",
           "- Drag the bar to jump to another place.",
+          "- Volume sets how loud recordings play, and the bar beside it shows their level. It doesn't change the "
+          "files.",
           "- Listen is muted while a recording plays, so you don't hear yourself over it.",
-          "- Delete removes both files of the chosen recording. It asks first.",
+          "- Delete removes the chosen line's file. It asks first; the recording's other files stay.",
           "- Refresh looks again, for example after you moved files in the folder."}},
         {"Listening and feedback",
          {"Listen plays the changed voice in your headphones while you speak. Always use headphones: speakers feed "
@@ -118,9 +134,8 @@ std::vector<GuideSection> guideSections() {
           "- Closed headphones block more of your real voice than open ones. A little of it always reaches you "
           "through your head; that is normal."}},
         {"Settings and sound devices",
-         {"Settings… at the top right chooses the microphone, the headphones or speakers, the sample rate and the "
-          "buffer.",
-          "- A smaller buffer answers sooner but may crackle on a busy computer. 256 is a good start.",
+         {"Settings… at the top right chooses the voice engine and how recordings are saved. The microphone, the "
+          "headphones, the buffer and the rate are in the Sound devices box.",
           "- Voice engine: Grains (natural, the default) or Spectral (smoother on breath and noise). Compare them on a "
           "recording.",
           "- Bluetooth headsets send the microphone as phone-call sound: a narrow band, often with its own noise "
@@ -131,8 +146,8 @@ std::vector<GuideSection> guideSections() {
           "- A\u2212 and A+ change the text size; the number puts it back to normal. Light and Dark switch the "
           "colors. The app remembers both."}},
         {"When something is wrong",
-         {"- No sound in the headphones: is Listen on, and is the slider above -40 dB? Check the output in Settings.",
-          "- The Mic meter doesn't move: choose the microphone in Settings, and check it isn't muted in your "
+         {"- No sound in the headphones: is Listen on, and is the slider above -40 dB? Check Out under Sound devices.",
+          "- The Mic meter doesn't move: choose the microphone (In) under Sound devices, and check it isn't muted in your "
           "system's sound settings.",
           "- It howls or whistles: use headphones, or turn Listen off.",
           "- The voice sounds robotic or watery: make the shift smaller, lower the Gate, try the other voice engine in "

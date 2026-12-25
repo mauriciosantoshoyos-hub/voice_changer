@@ -52,9 +52,10 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
     state.presets = loadPresets(VC_SOURCE_PRESET_DIR, {});
     HostInfo host;
     host.audioStatus = "48 kHz";
-    state.takes = {{groupTakes({"/m/2026-12-25T100000-raw.wav", "/m/2026-12-25T100000-changed-Alto.wav"}).front(), 12.5},
-                   {groupTakes({"/m/2026-12-24T100000-raw.wav"}).front(), 3.0}};
-    state.chosenTake = "2026-12-25T100000";
+    for (const Track& t : sortTracks({"/m/2026-12-25T100000-raw.wav", "/m/2026-12-25T100000-changed-Alto.wav",
+                                      "/m/2026-12-25T100000-rendered-Alto.wav", "/m/2026-12-24T100000-raw.wav"}))
+        state.tracks.push_back({t, 12.5});
+    state.chosenTrack = "/m/2026-12-25T100000-changed-Alto.wav";
     for (const bool dark : {true, false}) {
         const Theme theme = makeTheme(dark);
         applyStyle(theme, 16.f);
@@ -69,9 +70,9 @@ TEST_CASE("panel: draws in both themes, with and without presets and devices") {
         host.playLength = 12.5;
         for (int i = 0; i < 3; ++i) h.frame(state, host, theme);
         state.presets = {};
-        state.askDeleteTake = true;
+        state.askDeleteTrack = true;
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
-        state.takes.clear();
+        state.tracks.clear();
         host.playing = false;
         for (int i = 0; i < 2; ++i) h.frame(state, host, theme);
         state.presets = loadPresets(VC_SOURCE_PRESET_DIR, {});
@@ -132,9 +133,9 @@ TEST_CASE("guide: covers every control and the things beginners trip over") {
     for (const char* word : {"Pitch:", "Voice size:", "Breath:", "Warmth:", "Presence:", "Air:", "Gate:", "Level:", "Lower or Higher",
                              "Learn my pitch", "Start over", "Find a voice", "Save:", "Save as:", "Revert:", "Delete:", "Record",
                              "raw file", "changed file", "Open folder", "Listen", "Compare", "headphones", "sidetone", "Settings",
-                             "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw and Changed", "Drag the bar",
+                             "A\u2212 and A+", "Light and Dark", "Ctrl R", "Play", "Raw", "Live", "Render", "Drag the bar",
                              "folds it away", "Clip", "Gain:", "Auto level", "Limiter", "Voice engine",
-                             "pavucontrol"}) {
+                             "pavucontrol", "Sound devices", "In:", "Out:", "Buffer:", "Rate:", "Volume", "gain knob"}) {
         CAPTURE(word);
         CHECK(all.find(word) != std::string::npos);
     }

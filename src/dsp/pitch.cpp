@@ -54,13 +54,32 @@ std::optional<PitchEstimate> detectPitch(std::span<const float> samples, float r
     return PitchEstimate{hz, std::clamp(1.f - b, 0.f, 1.f)};
 }
 
-float followOwnPitch(float own, float heard, float seconds, float settle) {
-    if (!(heard > 0.f) || !(own > 0.f) || !(settle > 0.f)) return own;
-    const float k = 1.f - std::exp(-seconds / settle);
-    // A single wild reading (an octave error) moves it by at most half a semitone.
-    const float step = std::clamp(std::log2(heard / own), -1.f, 1.f) * k;
-    const float limited = std::clamp(step, -1.f / 24.f, 1.f / 24.f);
-    return std::clamp(own * std::exp2(limited), kMinPitchHz, kMaxPitchHz);
+PitchHistogram withPitchReading(const PitchHistogram& h, float heard, float seconds, float memory) {
+    PitchHistogram out;
+    const float keep = memory > 0.f ? std::exp(-seconds / memory) : 0.f;
+    for (std::size_t i = 0; i < h.size(); ++i) out[i] = h[i] * keep;
+    if (!(heard > 0.f) || !(seconds > 0.f)) return out;
+    const float bin = 12.f * std::log2(heard / kHistogramLowHz) / kHistogramStepSemitones;
+    if (bin < 0.f || bin >= static_cast<float>(kHistogramBins)) return out;
+    out[static_cast<std::size_t>(bin)] += seconds;
+    return out;
+}
+
+float histogramMedianHz(const PitchHistogram& h, float enough) {
+    float total = 0.f;
+    for (const float w : h) total += w;
+    if (!(total >= enough) || total <= 0.f) return 0.f;
+    float below = 0.f;
+    for (std::size_t i = 0; i < h.size(); ++i) {
+        if (below + h[i] >= 0.5f * total) {
+            // Where in this bin the middle falls, so the result moves smoothly rather than a bin at a time.
+            const float within = h[i] > 0.f ? (0.5f * total - below) / h[i] : 0.5f;
+            const float semitones = (static_cast<float>(i) + within) * kHistogramStepSemitones;
+            return kHistogramLowHz * std::exp2(semitones / 12.f);
+        }
+        below += h[i];
+    }
+    return 0.f;
 }
 
 }  // namespace vc
