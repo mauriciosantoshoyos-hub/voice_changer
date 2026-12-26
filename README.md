@@ -1,5 +1,7 @@
 # Voice Changer
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/mauriciosarr)
+
 Changes your voice live, with 20 male and 20 female voices that sound like people, 80 monsters and robots, presets of your own, and recording of the raw sound to change again later. What it does and why is in [spec.md](spec.md).
 
 ![The panel](docs/panel.png)
